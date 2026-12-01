@@ -77,6 +77,9 @@ const DEF = {
   plan:"fb3",
   restSec:90,
   goals:{kcal:0,protein:0},
+  goal:"cut",
+  diet:"balanced",
+  win:{from:"12:00",to:"20:00"},
   workouts:[],      // {id,date,start,end,day,ex:[{id,name,sets:[{w,r}]}]}
   active:null,      // текущая тренировка
   food:[],          // {id,ts,name,kcal,p}
@@ -196,7 +199,7 @@ function vWork(){
   day.ex.forEach(([k,s,a,b])=>{const e=resolveEx(k);h+=`<div class="list-item"><span>${esc(e.n)}</span><span class="muted">${s}×${a}–${b}</span></div>`;});
   h+=`</div><button class="pri block" style="margin-top:12px" onclick="startWorkout(${d})">Начать тренировку</button>
   <div class="row" style="margin-top:8px">${P.days.map((x,i)=>i===d?"":`<button class="small grow" onclick="startWorkout(${i})">Начать «${esc(x.n)}»</button>`).join("")}</div></div>`;
-  h+=`<div class="card"><h3>Как расти</h3><div class="muted">
+  h+=`${S.goal==="cut"?`<div class="card" style="border-color:var(--acc2)"><h3>Режим: сжигание жира</h3><div class="muted">Главное на дефиците — сохранить мышцы: тренируйся так же тяжело и старайся держать рабочие веса. Не добавляй лишних подходов — восстановление хуже. Плюс 8–10 тыс. шагов в день.</div></div>`:""}<div class="card"><h3>Как расти</h3><div class="muted">
   • Держи диапазон повторов. Когда во всех подходах сделал верх диапазона — в следующий раз бери тяжелее гантель или усложняй вариант (паузы, медленный негатив, рюкзак с весом).<br>
   • Последний подход — за 1–2 повтора до отказа.<br>
   • Отдых между подходами 1.5–2 мин, на подтягиваниях и приседе можно 2–3 мин.<br>
@@ -332,52 +335,88 @@ function delWorkout(id){ if(confirm("Удалить эту тренировку?
 
 /* ====== Питание ====== */
 let foodDay=null;
+const GOALS={cut:"Сжигание жира",keep:"Поддержание",bulk:"Набор массы"};
+const DIETS={
+  balanced:{n:"Сбалансированная",d:"Обычная еда в нужных калориях: белок, ~25% калорий из жиров, остальное углеводы. Самый простой и устойчивый вариант."},
+  protein:{n:"Высокобелковая",d:"Белка больше (2.2 г на кг веса): лучше сытость и защита мышц на дефиците. Мясо, рыба, яйца, творог в каждом приёме пищи."},
+  lowcarb:{n:"Низкоуглеводная",d:"Углеводы ~100 г в день, больше жиров. Кому-то так легче держать аппетит. Жир уходит не быстрее, чем на сбалансированной при тех же калориях."},
+  if16:{n:"Интервальное 16/8",d:"Ешь только в 8-часовое окно, 16 часов — без еды (вода, чай, кофе без сахара можно). Калории и белок те же — окно просто помогает не перекусывать."}
+};
+function tdee(){ const P=S.profile, w=lastWeight()||P.weight; return (10*w + 6.25*P.height - 5*P.age + (P.sex==="m"?5:-161))*P.activity; }
 function goals(){
-  const P=S.profile, w=lastWeight()||P.weight;
-  const bmr = 10*w + 6.25*P.height - 5*P.age + (P.sex==="m"?5:-161);
-  const kcal = S.goals.kcal || Math.round((bmr*P.activity+300)/50)*50;
-  const protein = S.goals.protein || Math.round(w*1.8);
-  return {kcal,protein,auto:!S.goals.kcal};
+  const w=lastWeight()||S.profile.weight, T=tdee();
+  const base = S.goal==="cut"?T*0.8 : S.goal==="bulk"?T+300 : T;
+  const kcal = S.goals.kcal || Math.round(base/50)*50;
+  const pk = S.diet==="protein"?2.2 : S.goal==="cut"?2.0 : 1.8;
+  const protein = S.goals.protein || Math.round(w*pk);
+  let fat, carbs;
+  if(S.diet==="lowcarb"){ carbs=100; fat=Math.max(0,Math.round((kcal-protein*4-carbs*4)/9)); }
+  else { fat=Math.round(kcal*0.25/9); carbs=Math.max(0,Math.round((kcal-protein*4-fat*9)/4)); }
+  return {kcal,protein,fat,carbs,tdee:Math.round(T),auto:!S.goals.kcal};
+}
+function minutes(t){ const [h,m]=(t||"0:0").split(":").map(Number); return h*60+m; }
+function windowState(){
+  if(S.diet!=="if16") return null;
+  const now=new Date(), cur=now.getHours()*60+now.getMinutes(), a=minutes(S.win.from), b=minutes(S.win.to);
+  const open = a<=b ? (cur>=a&&cur<b) : (cur>=a||cur<b);
+  const target = open?b:a; let left=(target-cur+1440)%1440;
+  return {open, left:Math.floor(left/60)+" ч "+pad(left%60)+" мин"};
+}
+function inWindow(ts){ if(S.diet!=="if16") return true; const d=new Date(ts),c=d.getHours()*60+d.getMinutes(),a=minutes(S.win.from),b=minutes(S.win.to); return a<=b?(c>=a&&c<b):(c>=a||c<b); }
+function barRow(name,val,goal,unit,overWarn){
+  return `<div class="row between" style="margin-top:10px"><b>${name}</b><span>${Math.round(val)} / ${goal} ${unit}</span></div>
+  <div class="bar ${overWarn&&val>goal*1.05?"over":""}"><div style="width:${Math.min(100,goal?val/goal*100:0)}%"></div></div>`;
 }
 function vFood(){
   const k=foodDay||today();
-  setHead("Питание", k===today()?"Сегодня":fmtDate(k));
+  setHead("Питание", (k===today()?"Сегодня":fmtDate(k))+" · "+GOALS[S.goal]+" · "+DIETS[S.diet].n);
   const G=goals();
   const items=S.food.filter(f=>dayKey(f.ts)===k).sort((a,b)=>a.ts-b.ts);
-  const kcal=items.reduce((a,f)=>a+f.kcal,0), p=items.reduce((a,f)=>a+f.p,0);
+  const sum=key=>items.reduce((a,f)=>a+(f[key]||0),0);
+  const kcal=sum("kcal"), p=sum("p"), fat=sum("f"), c=sum("c");
   const prev=new Date(k); prev.setDate(prev.getDate()-1);
   const next=new Date(k); next.setDate(next.getDate()+1);
+  const W=windowState();
   let h=`<div class="row between" style="margin-bottom:10px"><button class="small" onclick="foodDay='${dayKey(prev)}';render()">‹ ${fmtDate(dayKey(prev))}</button>
-  ${k!==today()?`<button class="small" onclick="foodDay=null;render()">Сегодня</button><button class="small" onclick="foodDay='${dayKey(next)}';render()">${fmtDate(dayKey(next))} ›</button>`:""}</div>
-  <div class="card"><div class="row between"><b>Калории</b><span>${Math.round(kcal)} / ${G.kcal}</span></div>
-  <div class="bar ${kcal>G.kcal*1.1?"over":""}"><div style="width:${Math.min(100,kcal/G.kcal*100)}%"></div></div>
-  <div class="row between" style="margin-top:10px"><b>Белок</b><span>${Math.round(p)} / ${G.protein} г</span></div>
-  <div class="bar"><div style="width:${Math.min(100,p/G.protein*100)}%"></div></div>
-  <div class="muted" style="margin-top:6px">${G.auto?"Цели посчитаны из профиля (вес, рост, возраст) с небольшим профицитом для роста. Изменить — в Настройках.":"Свои цели из Настроек."}</div></div>
+  ${k!==today()?`<button class="small" onclick="foodDay=null;render()">Сегодня</button><button class="small" onclick="foodDay='${dayKey(next)}';render()">${fmtDate(dayKey(next))} ›</button>`:""}</div>`;
+  if(W && k===today()) h+=`<div class="card" style="border-color:${W.open?"var(--acc2)":"var(--warn)"}"><div class="row between"><b>${W.open?"🟢 Окно питания открыто":"🌙 Голодание"}</b><span class="muted">${S.win.from}–${S.win.to}</span></div>
+  <div class="muted">${W.open?"До закрытия окна: ":"До открытия окна: "}${W.left}</div></div>`;
+  const left=G.kcal-kcal;
+  h+=`<div class="card"><div class="row between"><div><div class="muted">Осталось на сегодня</div><div class="big" style="color:${left<0?"var(--warn)":"var(--text)"}">${Math.round(left)} ккал</div></div></div>
+  ${barRow("Калории",kcal,G.kcal,"",true)}
+  ${barRow("Белок",p,G.protein,"г",false)}
+  ${barRow("Жиры",fat,G.fat,"г",true)}
+  ${barRow("Углеводы",c,G.carbs,"г",S.diet==="lowcarb")}
+  <div class="muted" style="margin-top:8px">${G.auto?`Расход за день ≈ ${G.tdee} ккал. ${S.goal==="cut"?"Цель — на 20% меньше, чтобы уходил жир.":S.goal==="bulk"?"Цель — на 300 ккал больше для роста мышц.":"Цель — на уровне расхода."}`:"Свои цели из Настроек."} Жиры и углеводы вписывать не обязательно — главное калории и белок.</div></div>
   <div class="card"><h2>Добавить еду</h2>
   <input id="fName" placeholder="Что съел (напр. гречка с курицей)" list="fList">
   <datalist id="fList">${recentFoods().map(f=>`<option value="${esc(f.name)}">`).join("")}</datalist>
   <div class="row" style="margin-top:8px"><div class="grow"><label>Калории</label><input id="fK" inputmode="numeric" placeholder="ккал"></div>
   <div class="grow"><label>Белок, г</label><input id="fP" inputmode="decimal" placeholder="г"></div>
   <div class="grow"><label>Время</label><input id="fT" type="time" value="${k===today()?fmtTime(Date.now()):"12:00"}"></div></div>
+  <div class="row"><div class="grow"><label>Жиры, г</label><input id="fF" inputmode="decimal" placeholder="необяз."></div>
+  <div class="grow"><label>Углеводы, г</label><input id="fC" inputmode="decimal" placeholder="необяз."></div></div>
   <button class="pri block" style="margin-top:10px" onclick="addFood('${k}')">Добавить</button>
   ${recentFoods().length?`<div class="muted" style="margin-top:10px">Быстро добавить:</div><div class="row wrap" style="margin-top:4px">${recentFoods().slice(0,8).map((f,i)=>`<button class="small" onclick="quickFood(${i},'${k}')">${esc(f.name)} · ${Math.round(f.kcal)}</button>`).join("")}</div>`:""}
   </div>`;
   h+=`<div class="card"><h2>Записи</h2>`;
   if(!items.length) h+=`<div class="muted">Ещё ничего не записано.</div>`;
-  items.forEach(f=>{h+=`<div class="list-item"><div><b>${fmtTime(f.ts)}</b> ${esc(f.name)}<div class="muted">${Math.round(f.kcal)} ккал · ${Math.round(f.p)} г белка</div></div><button class="small danger" onclick="delFood('${f.id}')">🗑</button></div>`;});
+  items.forEach(f=>{
+    const extra=[f.f?"Ж "+Math.round(f.f):"",f.c?"У "+Math.round(f.c):""].filter(Boolean).join(" · ");
+    h+=`<div class="list-item"><div><b>${fmtTime(f.ts)}</b> ${esc(f.name)}${inWindow(f.ts)?"":` <span class="tag" style="color:var(--warn)">вне окна</span>`}<div class="muted">${Math.round(f.kcal)} ккал · Б ${Math.round(f.p)}${extra?" · "+extra:""}</div></div><button class="small danger" onclick="delFood('${f.id}')">🗑</button></div>`;
+  });
   h+=`</div>`;
   $("#view").innerHTML=h;
-  $("#fName").addEventListener("change",e=>{const f=recentFoods().find(x=>x.name===e.target.value);if(f){$("#fK").value=f.kcal;$("#fP").value=f.p;}});
+  $("#fName").addEventListener("change",e=>{const f=recentFoods().find(x=>x.name===e.target.value);if(f){$("#fK").value=f.kcal;$("#fP").value=f.p;$("#fF").value=f.f||"";$("#fC").value=f.c||"";}});
 }
 function recentFoods(){ const seen=new Set(),out=[]; for(let i=S.food.length-1;i>=0&&out.length<20;i--){const f=S.food[i];const n=f.name.toLowerCase();if(!seen.has(n)){seen.add(n);out.push(f);}} return out; }
 function tsFor(k,t){ const [y,m,d]=k.split("-").map(Number); const [hh,mm]=(t||"12:00").split(":").map(Number); return new Date(y,m-1,d,hh,mm).getTime(); }
 function addFood(k){
   const name=$("#fName").value.trim(); if(!name){toast("Напиши, что съел");return;}
-  S.food.push({id:uid(),ts:tsFor(k,$("#fT").value),name,kcal:num($("#fK").value),p:num($("#fP").value)});
+  S.food.push({id:uid(),ts:tsFor(k,$("#fT").value),name,kcal:num($("#fK").value),p:num($("#fP").value),f:num($("#fF").value),c:num($("#fC").value)});
   save(); toast("Добавлено"); render();
 }
-function quickFood(i,k){ const f=recentFoods()[i]; S.food.push({id:uid(),ts:k===today()?Date.now():tsFor(k,"12:00"),name:f.name,kcal:f.kcal,p:f.p}); save(); toast("Добавлено: "+f.name); render(); }
+function quickFood(i,k){ const f=recentFoods()[i]; S.food.push({id:uid(),ts:k===today()?Date.now():tsFor(k,"12:00"),name:f.name,kcal:f.kcal,p:f.p,f:f.f||0,c:f.c||0}); save(); toast("Добавлено: "+f.name); render(); }
 function delFood(id){ S.food=S.food.filter(f=>f.id!==id); save(); render(); }
 
 /* ====== Тело ====== */
@@ -390,14 +429,14 @@ function vBody(){
   <div class="row"><div class="grow"><label>Дата</label><input id="bD" type="date" value="${today()}"></div><div class="grow"><label>Вес, кг</label><input id="bW" inputmode="decimal" placeholder="${lastWeight()||"кг"}"></div></div>
   <div class="row"><div class="grow"><label>Талия, см</label><input id="bWa" inputmode="decimal"></div><div class="grow"><label>Грудь, см</label><input id="bC" inputmode="decimal"></div><div class="grow"><label>Бицепс, см</label><input id="bA" inputmode="decimal"></div></div>
   <button class="pri block" style="margin-top:10px" onclick="addBody()">Сохранить</button>
-  <div class="muted" style="margin-top:8px">Взвешивайся утром натощак 1–3 раза в неделю. При наборе массы хороший темп — примерно 0.25–0.5 кг в неделю. Если вес растёт заметно быстрее и талия увеличивается — убавь калории.</div></div>`;
+  <div class="muted" style="margin-top:8px">Взвешивайся утром натощак, после туалета, 2–4 раза в неделю. Смотри на тренд, а не на отдельные дни — вес «прыгает» из‑за воды.</div></div>`;
   if(ws.length){
     const last=ws[ws.length-1];
     const wk=ws.filter(x=>x.date>=dayKey(Date.now()-30*864e5));
     const ch=wk.length>1?(wk[wk.length-1].w-wk[0].w):null;
     h+=`<div class="card"><div class="row between"><div><div class="muted">Сейчас</div><div class="big">${last.w} кг</div></div>
-    ${ch!==null?`<div style="text-align:right"><div class="muted">За 30 дней</div><div class="big" style="color:${ch>=0?"var(--acc)":"var(--warn)"}">${ch>0?"+":""}${ch.toFixed(1)}</div></div>`:""}</div>
-    ${ws.length>1?spark(ws.slice(-30).map(x=>x.w)):""}</div>`;
+    ${ch!==null?`<div style="text-align:right"><div class="muted">За 30 дней</div><div class="big" style="color:${(S.goal==="cut"?ch<=0:ch>=0)?"var(--acc)":"var(--warn)"}">${ch>0?"+":""}${ch.toFixed(1)}</div></div>`:""}</div>
+    ${ws.length>1?spark(ws.slice(-30).map(x=>x.w)):""}${paceCard(ws)}</div>`;
   }
   h+=`<div class="card"><h2>История</h2>`;
   if(!B.length) h+=`<div class="muted">Записей пока нет.</div>`;
@@ -407,6 +446,24 @@ function vBody(){
   });
   h+=`</div>`;
   $("#view").innerHTML=h;
+}
+function paceCard(ws){
+  const from=dayKey(Date.now()-28*864e5), r=ws.filter(x=>x.date>=from);
+  if(r.length<2) return `<div class="muted" style="margin-top:6px">Темп появится после пары взвешиваний за 1–4 недели.</div>`;
+  const days=(new Date(r[r.length-1].date)-new Date(r[0].date))/864e5; if(days<6) return `<div class="muted" style="margin-top:6px">Темп появится, когда между взвешиваниями будет хотя бы неделя.</div>`;
+  const half=Math.ceil(r.length/2), avg=a=>a.reduce((s,x)=>s+x.w,0)/a.length;
+  const wk=(r.length>=4?(avg(r.slice(half))-avg(r.slice(0,half)))/(days/2):(r[r.length-1].w-r[0].w)/days)*7;
+  const w=r[r.length-1].w; let msg,col="var(--acc)";
+  if(S.goal==="cut"){
+    const lo=w*0.004, hi=w*0.01;
+    if(wk>-lo*0.5){msg="Вес почти стоит. Если так уже 2 недели — убавь 150–200 ккал или добавь шагов.";col="var(--warn)";}
+    else if(-wk>hi){msg="Слишком быстро — можешь терять мышцы. Добавь 150–200 ккал.";col="var(--warn)";}
+    else msg="Отличный темп: уходит жир, мышцы сохраняются.";
+    msg+=` Цель: −${lo.toFixed(1)}…−${hi.toFixed(1)} кг/нед.`;
+  } else if(S.goal==="bulk"){
+    if(wk<0.1){msg="Вес не растёт — добавь 150–200 ккал.";col="var(--warn)";} else if(wk>0.5){msg="Набор слишком быстрый — больше жира. Убавь немного калорий.";col="var(--warn)";} else msg="Хороший темп набора.";
+  } else msg=Math.abs(wk)<0.2?"Вес стабилен.":"Вес меняется — подправь калории.";
+  return `<div style="margin-top:8px"><b style="color:${col}">Темп: ${wk>0?"+":""}${wk.toFixed(2)} кг/нед</b><div class="muted">${msg}</div></div>`;
 }
 function addBody(){
   const e={id:uid(),date:$("#bD").value||today(),w:num($("#bW").value),waist:num($("#bWa").value),chest:num($("#bC").value),arm:num($("#bA").value)};
@@ -426,6 +483,13 @@ function vSet(){
   <div class="row"><button class="grow ${S.equip.db?"pri":""}" onclick="toggleEq('db')">Гантели ${S.equip.db?"✓":""}</button><button class="grow ${S.equip.bar?"pri":""}" onclick="toggleEq('bar')">Перекладина ${S.equip.bar?"✓":""}</button></div>
   <div class="muted" style="margin-top:6px">Если чего-то нет — упражнения автоматически заменятся.</div>
   <label>Отдых между подходами, сек</label><input inputmode="numeric" value="${S.restSec}" onchange="S.restSec=Math.max(15,num(this.value)||90);save()"></div>
+  <div class="card"><h2>Цель</h2>
+  <div class="seg">${Object.keys(GOALS).map(k=>`<button class="${S.goal===k?"on":""}" onclick="S.goal='${k}';save();render()">${GOALS[k]}</button>`).join("")}</div>
+  <label>Тип питания</label>
+  <select onchange="S.diet=this.value;save();render()">${Object.keys(DIETS).map(k=>`<option value="${k}" ${S.diet===k?"selected":""}>${DIETS[k].n}</option>`).join("")}</select>
+  <div class="muted" style="margin-top:6px">${esc(DIETS[S.diet].d)}</div>
+  ${S.diet==="if16"?`<div class="row"><div class="grow"><label>Окно с</label><input type="time" value="${S.win.from}" onchange="S.win.from=this.value;save()"></div><div class="grow"><label>до</label><input type="time" value="${S.win.to}" onchange="S.win.to=this.value;save()"></div></div>`:""}
+  <div class="muted" style="margin-top:8px">Сейчас: ${G.kcal} ккал · белок ${G.protein} г · жиры ${G.fat} г · углеводы ${G.carbs} г</div></div>
   <div class="card"><h2>Профиль</h2>
   <div class="row"><div class="grow"><label>Пол</label><select onchange="S.profile.sex=this.value;save();render()"><option value="m" ${P.sex==="m"?"selected":""}>Мужской</option><option value="f" ${P.sex==="f"?"selected":""}>Женский</option></select></div>
   <div class="grow"><label>Возраст</label><input inputmode="numeric" value="${P.age}" onchange="S.profile.age=num(this.value);save();render()"></div></div>
@@ -433,14 +497,14 @@ function vSet(){
   <div class="grow"><label>Вес, кг</label><input inputmode="decimal" value="${lastWeight()||P.weight}" onchange="S.profile.weight=num(this.value);save();render()"></div></div>
   <label>Активность в обычной жизни</label><select onchange="S.profile.activity=num(this.value);save();render()">
   ${[[1.3,"Сидячая работа"],[1.45,"Немного хожу"],[1.6,"Работа на ногах"],[1.75,"Физическая работа"]].map(a=>`<option value="${a[0]}" ${P.activity==a[0]?"selected":""}>${a[1]}</option>`).join("")}</select></div>
-  <div class="card"><h2>Цели питания</h2><div class="muted">Сейчас: ${G.kcal} ккал, ${G.protein} г белка ${G.auto?"(авто)":"(свои)"}. Оставь пустым — посчитается автоматически.</div>
+  <div class="card"><h2>Свои цели питания</h2><div class="muted">Обычно не нужно: оставь пустым — посчитается из цели, типа питания и профиля.</div>
   <div class="row"><div class="grow"><label>Калории</label><input inputmode="numeric" value="${S.goals.kcal||""}" placeholder="авто" onchange="S.goals.kcal=num(this.value);save();render()"></div>
   <div class="grow"><label>Белок, г</label><input inputmode="numeric" value="${S.goals.protein||""}" placeholder="авто" onchange="S.goals.protein=num(this.value);save();render()"></div></div></div>
   <div class="card"><h2>Резервная копия</h2><div class="muted">Данные хранятся только на телефоне. Перед удалением приложения скопируй резервную копию (например, в заметки).</div>
   <div class="row" style="margin-top:8px"><button class="grow" onclick="exportData()">Скопировать данные</button><button class="grow" onclick="importData()">Вставить данные</button></div>
   <textarea id="bk" rows="4" style="margin-top:8px;display:none"></textarea>
   <button id="bkGo" class="pri block" style="margin-top:8px;display:none" onclick="doImport()">Восстановить из текста</button></div>
-  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.0</div>`;
+  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.1</div>`;
   $("#view").innerHTML=h;
 }
 function setPlan(k){ if(S.plan!==k){ S.plan=k; S.nextDay=0; save(); render(); } }
