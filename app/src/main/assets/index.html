@@ -374,8 +374,8 @@ function vFood(){
   const items=S.food.filter(f=>dayKey(f.ts)===k).sort((a,b)=>a.ts-b.ts);
   const sum=key=>items.reduce((a,f)=>a+(f[key]||0),0);
   const kcal=sum("kcal"), p=sum("p"), fat=sum("f"), c=sum("c");
-  const prev=new Date(k); prev.setDate(prev.getDate()-1);
-  const next=new Date(k); next.setDate(next.getDate()+1);
+  const prev=new Date(tsFor(k,"12:00")); prev.setDate(prev.getDate()-1);
+  const next=new Date(tsFor(k,"12:00")); next.setDate(next.getDate()+1);
   const W=windowState();
   let h=`<div class="row between" style="margin-bottom:10px"><button class="small" onclick="foodDay='${dayKey(prev)}';render()">‹ ${fmtDate(dayKey(prev))}</button>
   ${k!==today()?`<button class="small" onclick="foodDay=null;render()">Сегодня</button><button class="small" onclick="foodDay='${dayKey(next)}';render()">${fmtDate(dayKey(next))} ›</button>`:""}</div>`;
