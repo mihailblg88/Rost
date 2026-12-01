@@ -57,6 +57,9 @@ nav button.on{color:var(--acc)}
 svg text{fill:var(--muted);font-size:10px}
 details summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4px 0}
 .ex-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+#exModal{position:fixed;inset:0;background:#000b;z-index:30;display:flex;align-items:center;justify-content:center;padding:14px}
+.exbox{background:#fff;color:#111;border-radius:16px;padding:14px;width:100%;max-width:460px;max-height:92vh;overflow:auto}
+.exlink{text-decoration:underline dotted;text-underline-offset:3px}
 .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--acc);color:#06240f;padding:9px 16px;border-radius:20px;font-weight:600;z-index:20;display:none}
 </style>
 </head>
@@ -144,6 +147,110 @@ const PLANS = {
     {n:"Низ 2",ex:[["bulg",4,8,12],["goblet",3,12,15],["hip_bw",3,10,15],["calf",4,12,20],["hang",3,20,45]]}
   ]}
 };
+/* ====== Картинки упражнений (анимация фигурки) ====== */
+const ST={h:[100,42],n:[100,55],p:[100,105],k:[100,137],f:[100,170],e:[100,80],w:[100,106]};
+const FR={h:[100,42],n:[100,55],p:[100,105],k:[95,137],k2:[105,137],f:[94,170],f2:[106,170],e:[92,80],w:[90,105],e2:[108,80],w2:[110,105]};
+const LY={h:[38,156],n:[50,162],p:[98,162],k:[124,136],f:[138,170],e:[72,168],w:[94,168]};
+const SQ={p:[76,132],k:[110,135],f:[102,170],n:[92,84],h:[96,71]};
+const PU_A={w:[78,30],w2:[122,30],e:[84,52],e2:[116,52],n:[100,74],h:[100,61],p:[100,124],k:[95,150],k2:[105,150],f:[96,176],f2:[104,176]};
+const PU_B={h:[100,17],n:[100,32],e:[73,48],e2:[127,48],w:[78,30],w2:[122,30],p:[100,82],k:[95,110],k2:[105,110],f:[96,136],f2:[104,136]};
+const o=(...a)=>Object.assign({},...a);
+const POSES={
+  goblet:{pr:["floor","db"],A:o(ST,{e:[108,78],w:[112,65]}),B:o(SQ,{e:[104,106],w:[108,94]})},
+  sq_bw:{pr:["floor"],A:o(ST,{e:[127,56],w:[152,56]}),B:o(SQ,{e:[118,86],w:[143,84]})},
+  bulg:{pr:["floor","bench:20,126,42,44","db"],A:{n:[95,50],h:[96,37],p:[95,100],k:[110,133],f:[112,170],k2:[80,132],f2:[50,126],e:[95,75],w:[96,100]},
+        B:{n:[92,78],h:[94,65],p:[88,128],k:[123,130],f:[116,170],k2:[78,160],f2:[50,126],e:[92,103],w:[93,127]}},
+  rdl:{pr:["floor","db"],A:o(ST,{w:[103,106]}),B:{p:[82,105],k:[92,137],f:[100,170],n:[128,85],h:[141,80],e:[127,112],w:[127,138]}},
+  hip_bw:{pr:["floor"],A:o(LY,{k2:[128,148],f2:[158,138]}),B:o(LY,{p:[100,132],k:[130,128],f:[136,170],k2:[128,115],f2:[156,98]})},
+  calf:{pr:["floor","bench:70,150,65,20"],A:{h:[100,22],n:[100,35],p:[100,85],k:[100,117],f:[97,154],t:[112,150],e:[100,60],w:[101,86]},
+        B:{h:[100,12],n:[100,25],p:[100,75],k:[100,107],f:[100,141],t:[112,150],e:[100,50],w:[101,76]}},
+  pull:{pr:["bar:30"],A:PU_A,B:PU_B},
+  chin:{pr:["bar:30"],A:o(PU_A,{w:[88,30],w2:[112,30],e:[90,52],e2:[110,52]}),B:o(PU_B,{w:[88,30],w2:[112,30],e:[80,48],e2:[120,48]})},
+  row:{pr:["floor","bench:128,115,57,55","db"],A:{p:[70,88],n:[120,88],h:[133,84],k:[84,128],f:[80,170],k2:[60,128],f2:[52,170],e2:[128,102],w2:[136,115],e:[118,113],w:[118,139]},
+        B:{p:[70,88],n:[120,88],h:[133,84],k:[84,128],f:[80,170],k2:[60,128],f2:[52,170],e2:[128,102],w2:[136,115],e:[97,72],w:[100,98]}},
+  row_bw:{pr:["floor","table"],A:{w:[112,82],e:[112,108],n:[112,133],h:[124,128],p:[64,150],k:[42,160],f:[20,168]},
+          B:{w:[112,82],e:[90,100],n:[112,100],h:[125,95],p:[66,134],k:[42,152],f:[20,168]}},
+  floor:{pr:["floor","db"],A:o(LY,{e:[52,136],w:[54,110]}),B:o(LY,{e:[70,166],w:[68,140]})},
+  pushup:{pr:["floor"],A:{f:[30,168],k:[57,155],p:[85,143],n:[140,118],h:[152,112],e:[140,143],w:[140,168]},
+          B:{f:[30,168],k:[57,163],p:[85,159],n:[140,150],h:[153,146],e:[124,140],w:[140,168]}},
+  pushup_n:{pr:["floor"],A:{f:[30,168],k:[57,155],p:[85,143],n:[140,118],h:[152,112],e:[134,143],w:[132,168]},
+          B:{f:[30,168],k:[57,163],p:[85,159],n:[140,150],h:[153,146],e:[118,142],w:[132,168]}},
+  ohp:{pr:["floor","db"],A:o(FR,{e:[76,76],w:[78,52],e2:[124,76],w2:[122,52]}),B:o(FR,{e:[86,30],w:[84,6],e2:[114,30],w2:[116,6]})},
+  pike:{pr:["floor"],A:{f:[40,168],k:[62,134],p:[85,100],n:[122,125],h:[130,135],e:[128,147],w:[135,168]},
+        B:{f:[40,168],k:[64,136],p:[90,105],n:[122,142],h:[127,155],e:[113,158],w:[135,168]}},
+  lat:{pr:["floor","db"],A:FR,B:o(FR,{e:[74,60],w:[50,58],e2:[126,60],w2:[150,58]})},
+  curl:{pr:["floor","db"],A:o(ST,{w:[102,106]}),B:o(ST,{w:[119,62]})},
+  ext:{pr:["floor","db"],A:o(ST,{h:[110,40],e:[93,27],w:[75,42]}),B:o(ST,{h:[110,40],e:[93,27],w:[91,1]})},
+  knee:{pr:["bar:20"],A:{w:[108,20],e:[106,42],n:[100,64],h:[96,52],p:[100,114],k:[100,145],f:[100,176]},
+        B:{w:[108,20],e:[106,42],n:[100,64],h:[96,52],p:[100,112],k:[130,100],f:[128,132]}},
+  crunch:{pr:["floor"],A:o(LY,{k:[100,132],f:[128,132]}),B:o(LY,{p:[94,150],k:[82,122],f:[108,112]})},
+  shrug:{pr:["floor","db"],A:FR,B:o(FR,{n:[100,51],h:[100,38],e:[92,72],w:[90,97],e2:[108,72],w2:[110,97]})},
+  hang:{pr:["bar:30"],A:PU_A,B:o(PU_A,{p:[102,124],k:[98,150],k2:[108,150],f:[100,176],f2:[108,176]})}
+};
+const HOWTO={
+  goblet:["Ноги чуть шире плеч, носки слегка врозь","Держи гантель вертикально у груди","Садись вниз, колени смотрят за носки","Встань, толкаясь всей стопой"],
+  sq_bw:["Ноги на ширине плеч, руки вперёд","Медленно вниз 3 счёта, пауза 2 с внизу","Встань, пятки не отрывай"],
+  bulg:["Задняя нога носком на диване или стуле","Опускайся вниз до почти касания коленом пола","Вес на передней ноге, корпус ровный","Сделай все повторы, потом смени ногу"],
+  rdl:["Ноги на ширине таза, колени чуть согнуты","Уводи таз назад, гантели скользят по ногам","Спина прямая, опускайся до растяжения задней поверхности бедра","Вернись, толкая таз вперёд"],
+  hip_bw:["Лёжа на спине, одна нога согнута, другая прямая","Поднимай таз, толкаясь пяткой","Вверху сожми ягодицы на 1 с","Медленно опусти"],
+  calf:["Встань носками на край ступеньки","Опусти пятки как можно ниже","Поднимись максимально на носки, пауза 1 с","Держись рукой за стену для баланса"],
+  pull:["Хват чуть шире плеч, ладони от себя","Сведи лопатки и тяни грудь к перекладине","Подбородок над перекладиной","Опускайся медленно до прямых рук"],
+  chin:["Хват на ширине плеч, ладони к себе","Тяни локти вниз к бокам","Подбородок над перекладиной","Опускайся медленно до прямых рук"],
+  row:["Рука и колено (или рука) — упором на стул/диван","Спина ровная, почти параллельна полу","Тяни гантель локтем к поясу","Медленно опусти, почувствуй растяжение"],
+  row_bw:["Ляг под крепким столом, возьмись за край","Тело прямое, пятки на полу","Тяни грудь к столу","Медленно опустись"],
+  floor:["Ляг на пол, колени согнуты","Гантели над грудью на прямых руках","Опускай, пока плечо не коснётся пола","Выжми вверх"],
+  pushup:["Руки чуть шире плеч, тело — прямая линия","Опускайся грудью почти до пола","Локти под 45° к телу","Выжмись вверх"],
+  pushup_n:["Ладони под грудью, близко","Локти идут вдоль тела назад","Опускайся грудью к рукам","Выжмись вверх"],
+  ohp:["Встань ровно, гантели у плеч","Напряги пресс и ягодицы","Выжми гантели вверх до прямых рук","Медленно опусти к плечам"],
+  pike:["Таз высоко, тело — перевёрнутая «V»","Сгибай руки, опуская голову к полу","Голова идёт чуть впереди рук","Выжмись обратно"],
+  lat:["Гантели у бёдер, локти чуть согнуты","Поднимай руки в стороны до уровня плеч","Не раскачивайся, вес лёгкий","Медленно опусти"],
+  curl:["Локти прижаты к бокам","Сгибай руки, поднимая гантели к плечам","Без раскачки корпусом","Медленно опусти до прямых рук"],
+  ext:["Держи одну гантель двумя руками над головой","Опускай её за голову, сгибая локти","Локти смотрят вверх и не разъезжаются","Разогни руки вверх"],
+  knee:["Повисни на перекладине на прямых руках","Подтяни колени к груди","Не раскачивайся","Медленно опусти ноги"],
+  crunch:["Лёжа на спине, ноги согнуты, руки вдоль тела","Подкрути таз, отрывая его от пола","Колени тянутся к груди","Медленно вернись"],
+  shrug:["Гантели в опущенных руках","Подними плечи вверх к ушам","Пауза 1 с вверху","Медленно опусти, руки не сгибай"],
+  hang:["Возьмись за перекладину, повисни","Плечи слегка напряжены, не «проваливайся»","Держи нужное количество секунд"]
+};
+function stick(P,pr){
+  const L=(a,b,c)=>P[a]&&P[b]?`<line x1="${P[a][0]}" y1="${P[a][1]}" x2="${P[b][0]}" y2="${P[b][1]}" stroke="${c}"/>`:"";
+  let s="";
+  pr.forEach(x=>{
+    if(x==="floor") s+=`<line x1="5" y1="171" x2="195" y2="171" stroke="#999" stroke-width="2"/>`;
+    else if(x.startsWith("bar:")){const y=+x.slice(4);s+=`<line x1="45" y1="${y}" x2="155" y2="${y}" stroke="#555" stroke-width="5"/><line x1="45" y1="${y}" x2="45" y2="0" stroke="#999" stroke-width="3"/><line x1="155" y1="${y}" x2="155" y2="0" stroke="#999" stroke-width="3"/>`;}
+    else if(x.startsWith("bench:")){const [bx,by,bw,bh]=x.slice(6).split(",");s+=`<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="#ddd" stroke="#999" stroke-width="2"/>`;}
+    else if(x==="table") s+=`<rect x="60" y="76" width="105" height="6" fill="#bbb"/><line x1="66" y1="82" x2="66" y2="170" stroke="#bbb" stroke-width="5"/><line x1="160" y1="82" x2="160" y2="170" stroke="#bbb" stroke-width="5"/>`;
+  });
+  s+=`<g stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none">`;
+  s+=L("p","k2","#9a9a9a")+L("k2","f2","#9a9a9a")+L("n","e2","#9a9a9a")+L("e2","w2","#9a9a9a");
+  s+=L("n","p","#111")+L("p","k","#111")+L("k","f","#111")+L("f","t","#111")+L("n","e","#111")+L("e","w","#111");
+  s+=`</g>`;
+  if(P.h) s+=`<circle cx="${P.h[0]}" cy="${P.h[1]}" r="10" fill="#111"/>`;
+  if(pr.includes("db")) ["w","w2"].forEach(k=>{ if(P[k]){const [x,y]=P[k]; s+=`<g fill="#333"><rect x="${x-9}" y="${y-2}" width="18" height="4"/><rect x="${x-12}" y="${y-6}" width="5" height="12" rx="1"/><rect x="${x+7}" y="${y-6}" width="5" height="12" rx="1"/></g>`;} });
+  return s;
+}
+let animRaf=0;
+function showEx(id){
+  const e=EX[id], d=POSES[id]; if(!e) return;
+  const m=document.createElement("div"); m.id="exModal";
+  m.innerHTML=`<div class="exbox" onclick="event.stopPropagation()"><div class="row between"><h2 style="margin:0;color:#111">${esc(e.n)}</h2><button class="small" style="background:#eee;color:#111;border-color:#ccc" onclick="closeEx()">✕</button></div>
+  ${d?`<svg id="exSvg" viewBox="0 -4 200 184" width="100%" style="max-height:46vh"></svg>`:""}
+  <ol style="color:#222;padding-left:20px;margin:8px 0">${(HOWTO[id]||[]).map(x=>`<li style="margin:3px 0">${esc(x)}</li>`).join("")}</ol>
+  ${e.tip?`<div style="color:#555;font-size:14px">💡 ${esc(e.tip)}</div>`:""}</div>`;
+  m.onclick=closeEx; document.body.appendChild(m);
+  if(!d) return;
+  const keys=[...new Set([...Object.keys(d.A),...Object.keys(d.B)])], t0=performance.now(), T=2600;
+  const frame=now=>{
+    const ph=((now-t0)%T)/T; // 0..1: вниз-пауза-вверх-пауза
+    let k = ph<0.15?0 : ph<0.5?(ph-0.15)/0.35 : ph<0.65?1 : 1-(ph-0.65)/0.35;
+    k=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+    const P={}; keys.forEach(j=>{const a=d.A[j]||d.B[j], b=d.B[j]||d.A[j]; P[j]=[a[0]+(b[0]-a[0])*k, a[1]+(b[1]-a[1])*k];});
+    const s=document.getElementById("exSvg"); if(!s) return;
+    s.innerHTML=stick(P,d.pr); animRaf=requestAnimationFrame(frame);
+  };
+  animRaf=requestAnimationFrame(frame);
+}
+function closeEx(){ cancelAnimationFrame(animRaf); const m=document.getElementById("exModal"); if(m) m.remove(); }
+
 function resolveEx(key){
   let k=key, guard=0;
   while(guard++<5){
@@ -176,7 +283,7 @@ function renderNav(){
   $("#nav").innerHTML=TABS.map(t=>`<button class="${t[0]===tab?"on":""}" onclick="go('${t[0]}')"><span class="ic">${t[1]}</span>${t[2]}</button>`).join("");
 }
 function go(t){ tab=t; render(); window.scrollTo(0,0); }
-window.rostBack=function(){ if(tab!=="work"){ go("work"); return true; } return false; };
+window.rostBack=function(){ if(document.getElementById('exModal')){ closeEx(); return true; } if(tab!=="work"){ go("work"); return true; } return false; };
 function render(){
   renderNav();
   $("#hdrBtn").innerHTML="";
@@ -196,7 +303,7 @@ function vWork(){
   let h=`<div class="card"><div class="row between"><div><div class="muted">Следующая тренировка</div><div class="big">${esc(day.n)}</div></div>
   <div style="text-align:right"><div class="muted">За 7 дней</div><div class="big">${thisWeek}</div></div></div>
   <div style="margin-top:10px">`;
-  day.ex.forEach(([k,s,a,b])=>{const e=resolveEx(k);h+=`<div class="list-item"><span>${esc(e.n)}</span><span class="muted">${s}×${a}–${b}</span></div>`;});
+  day.ex.forEach(([k,s,a,b])=>{const e=resolveEx(k);h+=`<div class="list-item" onclick="showEx('${e.id}')"><span class="exlink">🖼 ${esc(e.n)}</span><span class="muted">${s}×${a}–${b}</span></div>`;});
   h+=`</div><button class="pri block" style="margin-top:12px" onclick="startWorkout(${d})">Начать тренировку</button>
   <div class="row" style="margin-top:8px">${P.days.map((x,i)=>i===d?"":`<button class="small grow" onclick="startWorkout(${i})">Начать «${esc(x.n)}»</button>`).join("")}</div></div>`;
   h+=`${S.goal==="cut"?`<div class="card" style="border-color:var(--acc2)"><h3>Режим: сжигание жира</h3><div class="muted">Главное на дефиците — сохранить мышцы: тренируйся так же тяжело и старайся держать рабочие веса. Не добавляй лишних подходов — восстановление хуже. Плюс 8–10 тыс. шагов в день.</div></div>`:""}<div class="card"><h3>Как расти</h3><div class="muted">
@@ -205,7 +312,7 @@ function vWork(){
   • Отдых между подходами 1.5–2 мин, на подтягиваниях и приседе можно 2–3 мин.<br>
   • Белок каждый день и сон 7–9 часов — без этого роста не будет.</div></div>`;
   h+=`<details class="card"><summary>Вся программа: ${esc(P.n)}</summary><div class="muted" style="margin:6px 0">${esc(P.info)}</div>`;
-  P.days.forEach(day=>{h+=`<h3 style="margin-top:10px">${esc(day.n)}</h3>`;day.ex.forEach(([k,s,a,b])=>{const e=resolveEx(k);h+=`<div class="list-item"><div>${esc(e.n)}<div class="muted">${esc(e.tip)}</div></div><span class="muted">${s}×${a}–${b}</span></div>`;});});
+  P.days.forEach(day=>{h+=`<h3 style="margin-top:10px">${esc(day.n)}</h3>`;day.ex.forEach(([k,s,a,b])=>{const e=resolveEx(k);h+=`<div class="list-item" onclick="showEx('${e.id}')"><div><span class="exlink">🖼 ${esc(e.n)}</span><div class="muted">${esc(e.tip)}</div></div><span class="muted">${s}×${a}–${b}</span></div>`;});});
   h+=`</details>`;
   $("#view").innerHTML=h;
 }
@@ -223,7 +330,7 @@ function vActive(){
   let h="";
   A.ex.forEach((e,ei)=>{
     const lr=lastResult(e.id), x=EX[e.id]||{};
-    h+=`<div class="card"><div class="ex-head"><div><h2>${esc(e.name)}</h2><div class="muted">Цель: ${e.sets.length}×${e.min}–${e.max}${e.bw?" · вес = доп. отягощение":""}</div></div>
+    h+=`<div class="card"><div class="ex-head"><div><h2 class="exlink" onclick="showEx('${e.id}')">${esc(e.name)} 🖼</h2><div class="muted">Цель: ${e.sets.length}×${e.min}–${e.max}${e.bw?" · вес = доп. отягощение":""}</div></div>
     <button class="small" onclick="addSet(${ei})">+ подход</button></div>
     ${x.tip?`<div class="muted" style="margin:4px 0">${esc(x.tip)}</div>`:""}
     ${lr?`<span class="tag">Прошлый раз (${fmtDate(lr.date)}): ${lr.sets.map(s=>(s.w?s.w+"×":"")+s.r).join(", ")}</span>`:""}
@@ -504,7 +611,7 @@ function vSet(){
   <div class="row" style="margin-top:8px"><button class="grow" onclick="exportData()">Скопировать данные</button><button class="grow" onclick="importData()">Вставить данные</button></div>
   <textarea id="bk" rows="4" style="margin-top:8px;display:none"></textarea>
   <button id="bkGo" class="pri block" style="margin-top:8px;display:none" onclick="doImport()">Восстановить из текста</button></div>
-  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.1</div>`;
+  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.2</div>`;
   $("#view").innerHTML=h;
 }
 function setPlan(k){ if(S.plan!==k){ S.plan=k; S.nextDay=0; save(); render(); } }
