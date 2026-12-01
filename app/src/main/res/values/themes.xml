@@ -1,0 +1,7 @@
+<resources>
+    <style name="RostTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">#0F1412</item>
+        <item name="android:navigationBarColor">#121A16</item>
+    </style>
+</resources>
