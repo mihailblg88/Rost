@@ -211,21 +211,49 @@ const HOWTO={
   shrug:["Гантели в опущенных руках","Подними плечи вверх к ушам","Пауза 1 с вверху","Медленно опусти, руки не сгибай"],
   hang:["Возьмись за перекладину, повисни","Плечи слегка напряжены, не «проваливайся»","Держи нужное количество секунд"]
 };
-function stick(P,pr){
-  const L=(a,b,c)=>P[a]&&P[b]?`<line x1="${P[a][0]}" y1="${P[a][1]}" x2="${P[b][0]}" y2="${P[b][1]}" stroke="${c}"/>`:"";
+const FRONT={pull:1,chin:1,lat:1,shrug:1,ohp:1,hang:1};
+const MU={goblet:["th"],sq_bw:["th"],bulg:["th"],rdl:["th"],hip_bw:["th"],calf:["sh"],pull:["to","ua"],chin:["ua","to"],row:["to","ua"],row_bw:["to","ua"],floor:["to"],pushup:["to","ua"],pushup_n:["ua"],ohp:["ua"],pike:["ua"],lat:["ua"],curl:["ua"],ext:["ua"],knee:["to"],crunch:["to"],shrug:["to"],hang:["fa"]};
+function stick(P,pr,id){
+  const fv=!!FRONT[id], mu=MU[id]||[], RED="#c23b2e", D="#2a2a2a", G="#9b9b9b";
+  const add=(a,b)=>[a[0]+b[0],a[1]+b[1]], sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], mul=(a,k)=>[a[0]*k,a[1]*k];
+  const len=a=>Math.hypot(a[0],a[1])||1, nrm=a=>{const l=len(a);return [-a[1]/l,a[0]/l];};
+  const seg=(a,b,w,c,out)=>`${out?`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#fff" stroke-width="${w+3}" stroke-linecap="round"/>`:""}<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+  const col=(k,base)=>base===G?(mu.includes(k)?"#e3a59f":G):(mu.includes(k)?RED:D);
   let s="";
   pr.forEach(x=>{
-    if(x==="floor") s+=`<line x1="5" y1="171" x2="195" y2="171" stroke="#999" stroke-width="2"/>`;
-    else if(x.startsWith("bar:")){const y=+x.slice(4);s+=`<line x1="45" y1="${y}" x2="155" y2="${y}" stroke="#555" stroke-width="5"/><line x1="45" y1="${y}" x2="45" y2="0" stroke="#999" stroke-width="3"/><line x1="155" y1="${y}" x2="155" y2="0" stroke="#999" stroke-width="3"/>`;}
-    else if(x.startsWith("bench:")){const [bx,by,bw,bh]=x.slice(6).split(",");s+=`<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="#ddd" stroke="#999" stroke-width="2"/>`;}
-    else if(x==="table") s+=`<rect x="60" y="76" width="105" height="6" fill="#bbb"/><line x1="66" y1="82" x2="66" y2="170" stroke="#bbb" stroke-width="5"/><line x1="160" y1="82" x2="160" y2="170" stroke="#bbb" stroke-width="5"/>`;
+    if(x==="floor") s+=`<rect x="0" y="171" width="200" height="12" fill="#ececec"/><line x1="0" y1="171" x2="200" y2="171" stroke="#bbb" stroke-width="1.5"/>`;
+    else if(x.startsWith("bar:")){const y=+x.slice(4);s+=`<line x1="45" y1="${y}" x2="45" y2="-4" stroke="#bbb" stroke-width="4"/><line x1="155" y1="${y}" x2="155" y2="-4" stroke="#bbb" stroke-width="4"/><line x1="40" y1="${y}" x2="160" y2="${y}" stroke="#666" stroke-width="5" stroke-linecap="round"/>`;}
+    else if(x.startsWith("bench:")){const [bx,by,bw,bh]=x.slice(6).split(",");s+=`<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="3" fill="#e2e2e2" stroke="#aaa" stroke-width="1.5"/>`;}
+    else if(x==="table") s+=`<rect x="58" y="74" width="110" height="8" rx="2" fill="#cfcfcf"/><rect x="63" y="82" width="6" height="89" fill="#d8d8d8"/><rect x="157" y="82" width="6" height="89" fill="#d8d8d8"/>`;
   });
-  s+=`<g stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none">`;
-  s+=L("p","k2","#9a9a9a")+L("k2","f2","#9a9a9a")+L("n","e2","#9a9a9a")+L("e2","w2","#9a9a9a");
-  s+=L("n","p","#111")+L("p","k","#111")+L("k","f","#111")+L("f","t","#111")+L("n","e","#111")+L("e","w","#111");
-  s+=`</g>`;
-  if(P.h) s+=`<circle cx="${P.h[0]}" cy="${P.h[1]}" r="10" fill="#111"/>`;
-  if(pr.includes("db")) ["w","w2"].forEach(k=>{ if(P[k]){const [x,y]=P[k]; s+=`<g fill="#333"><rect x="${x-9}" y="${y-2}" width="18" height="4"/><rect x="${x-12}" y="${y-6}" width="5" height="12" rx="1"/><rect x="${x+7}" y="${y-6}" width="5" height="12" rx="1"/></g>`;} });
+  const n=P.n, p=P.p, u=sub(p,n), N=nrm(u);
+  const wS=fv?34:24, wH=fv?26:21;
+  const sh1=fv?add(n,[-13,5]):add(n,mul(u,0.08)), sh2=fv?add(n,[13,5]):sh1;
+  const hp1=fv?add(p,[-7,0]):p, hp2=fv?add(p,[7,0]):p;
+  const toe=(f,k)=>P.t&&k==="f"?P.t:fv?add(f,[k==="f"?-4:4,3]):pr.some(x=>x.startsWith("bar:"))?add(f,[5,7]):add(f,[12,0]);
+  const limbs=(far)=>{
+    const c=far&&!fv?G:D, k=far?"2":"";
+    let o="";
+    const K=P["k"+k], F=P["f"+k], E=P["e"+k], W=P["w"+k];
+    const hip=far?hp2:hp1, sho=far?sh2:sh1;
+    const legs=()=>{ if(K&&F){ o+=seg(hip,K,15,col("th",c),!far)+seg(K,F,11,col("sh",c),!far)+seg(F,toe(F,"f"+k),6,c,!far); } };
+    const arms=()=>{ if(E&&W){ o+=seg(sho,E,10,col("ua",c),!far)+seg(E,W,8,col("fa",c),!far)+`<circle cx="${W[0]}" cy="${W[1]}" r="4.5" fill="${c}"/>`; } };
+    if(far){ legs(); arms(); } else { legs(); }
+    return [o,arms];
+  };
+  const [farS]=limbs(true); s+=farS;
+  // торс
+  const tc=mu.includes("to")?RED:D;
+  const pts=[add(n,mul(N,wS/2)),add(p,mul(N,wH/2)),sub(p,mul(N,wH/2)),sub(n,mul(N,wS/2))];
+  s+=`<polygon points="${pts.map(q=>q.join(",")).join(" ")}" fill="${tc}" stroke="${tc}" stroke-width="6" stroke-linejoin="round"/>`;
+  if(fv) s+=`<polygon points="${[add(p,[-wH/2-2,-2]),add(p,[wH/2+2,-2]),add(p,[0,12])].map(q=>q.join(",")).join(" ")}" fill="${D}"/>`;
+  // шея и голова
+  if(P.h){ s+=seg(n,add(n,mul(sub(P.h,n),0.6)),9,D,false)+`<circle cx="${P.h[0]}" cy="${P.h[1]}" r="11" fill="${D}" stroke="#fff" stroke-width="1.5"/>`; }
+  const [nearS,nearArms]=limbs(false); s+=nearS;
+  // ближняя рука поверх
+  let a=""; const E=P.e,W=P.w; if(E&&W){ a=seg(sh1,E,10,col("ua",D),true)+seg(E,W,8,col("fa",D),true)+`<circle cx="${W[0]}" cy="${W[1]}" r="4.5" fill="${D}"/>`; }
+  s+=a;
+  if(pr.includes("db")) ["w","w2"].forEach(k=>{ if(P[k]){const [x,y]=P[k]; s+=`<g fill="#555" stroke="#fff" stroke-width="1"><rect x="${x-10}" y="${y-2}" width="20" height="4" rx="1"/><rect x="${x-15}" y="${y-8}" width="6" height="16" rx="2"/><rect x="${x+9}" y="${y-8}" width="6" height="16" rx="2"/></g>`;} });
   return s;
 }
 let animRaf=0;
@@ -235,7 +263,7 @@ function showEx(id){
   m.innerHTML=`<div class="exbox" onclick="event.stopPropagation()"><div class="row between"><h2 style="margin:0;color:#111">${esc(e.n)}</h2><button class="small" style="background:#eee;color:#111;border-color:#ccc" onclick="closeEx()">✕</button></div>
   ${d?`<svg id="exSvg" viewBox="0 -4 200 184" width="100%" style="max-height:46vh"></svg>`:""}
   <ol style="color:#222;padding-left:20px;margin:8px 0">${(HOWTO[id]||[]).map(x=>`<li style="margin:3px 0">${esc(x)}</li>`).join("")}</ol>
-  ${e.tip?`<div style="color:#555;font-size:14px">💡 ${esc(e.tip)}</div>`:""}</div>`;
+  <div style="color:#c23b2e;font-size:13px">● Красным — мышцы, которые работают</div>${e.tip?`<div style="color:#555;font-size:14px;margin-top:4px">💡 ${esc(e.tip)}</div>`:""}</div>`;
   m.onclick=closeEx; document.body.appendChild(m);
   if(!d) return;
   const keys=[...new Set([...Object.keys(d.A),...Object.keys(d.B)])], t0=performance.now(), T=2600;
@@ -245,7 +273,7 @@ function showEx(id){
     k=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
     const P={}; keys.forEach(j=>{const a=d.A[j]||d.B[j], b=d.B[j]||d.A[j]; P[j]=[a[0]+(b[0]-a[0])*k, a[1]+(b[1]-a[1])*k];});
     const s=document.getElementById("exSvg"); if(!s) return;
-    s.innerHTML=stick(P,d.pr); animRaf=requestAnimationFrame(frame);
+    s.innerHTML=stick(P,d.pr,id); animRaf=requestAnimationFrame(frame);
   };
   animRaf=requestAnimationFrame(frame);
 }
@@ -611,7 +639,7 @@ function vSet(){
   <div class="row" style="margin-top:8px"><button class="grow" onclick="exportData()">Скопировать данные</button><button class="grow" onclick="importData()">Вставить данные</button></div>
   <textarea id="bk" rows="4" style="margin-top:8px;display:none"></textarea>
   <button id="bkGo" class="pri block" style="margin-top:8px;display:none" onclick="doImport()">Восстановить из текста</button></div>
-  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.2</div>`;
+  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.3</div>`;
   $("#view").innerHTML=h;
 }
 function setPlan(k){ if(S.plan!==k){ S.plan=k; S.nextDay=0; save(); render(); } }
