@@ -11,7 +11,7 @@ function b64(s){ const bin=atob(s), u=new Uint8Array(bin.length); for(let i=0;i<
 function build(){
   const buf=b64(A.bin), nv=A.nv, nf=A.nf; let o=0;
   const take=(Ctor,n,bytes)=>{ const a=new Ctor(buf.slice(o,o+n*bytes)); o+=n*bytes; return a; };
-  const Pq=take(Uint16Array,nv*3,2), Nq=take(Int8Array,nv*3,1), Tq=take(Uint16Array,nv*2,2), I=take(Uint16Array,nf*3,2), SI=take(Uint8Array,nv*4,1), SW=take(Uint8Array,nv*4,1);
+  const Pq=take(Uint16Array,nv*3,2), Nq=take(Int8Array,nv*3,1), Tq=take(Uint16Array,nv*2,2), I=take(Uint32Array,nf*3,4), SI=take(Uint8Array,nv*4,1), SW=take(Uint8Array,nv*4,1);
   const pos=new Float32Array(nv*3), nor=new Float32Array(nv*3), uv=new Float32Array(nv*2), sw=new Float32Array(nv*4);
   for(let i=0;i<nv;i++) for(let k=0;k<3;k++){ pos[i*3+k]=A.min[k]+Pq[i*3+k]/65535*(A.max[k]-A.min[k]); nor[i*3+k]=Nq[i*3+k]/127; }
   for(let i=0;i<nv*2;i++) uv[i]=Tq[i]/65535;
@@ -23,20 +23,41 @@ function build(){
   const bones=[], byName={};
   A.bones.forEach(([nm,par,p])=>{ const b=new T.Bone(); b.name=nm; const pp=par>=0?A.bones[par][2]:[0,0,0]; b.position.set(p[0]-pp[0],p[1]-pp[1],p[2]-pp[2]); bones.push(b); byName[nm]=b; if(par>=0) bones[par].add(b); });
   const tex=new T.TextureLoader().load(A.tex); tex.flipY=false; tex.colorSpace=T.SRGBColorSpace;
-  const mat=new T.MeshStandardMaterial({map:tex,roughness:0.75,metalness:0});
-  const mesh=new T.SkinnedMesh(g,mat); mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new T.Skeleton(bones)); mesh.frustumCulled=false;
+  const mat=new T.MeshStandardMaterial({map:tex,roughness:0.62,metalness:0,envMapIntensity:0.55});
+  mat.onBeforeCompile=sh=>{
+    sh.vertexShader=sh.vertexShader.replace("#include <skinning_pars_vertex>",`#include <skinning_pars_vertex>
+      vec4 m2q(mat4 m){ float tr=m[0][0]+m[1][1]+m[2][2]; vec4 q;
+        if(tr>0.){ float s=sqrt(tr+1.)*2.; q=vec4((m[1][2]-m[2][1])/s,(m[2][0]-m[0][2])/s,(m[0][1]-m[1][0])/s,.25*s); }
+        else if(m[0][0]>m[1][1]&&m[0][0]>m[2][2]){ float s=sqrt(1.+m[0][0]-m[1][1]-m[2][2])*2.; q=vec4(.25*s,(m[1][0]+m[0][1])/s,(m[2][0]+m[0][2])/s,(m[1][2]-m[2][1])/s); }
+        else if(m[1][1]>m[2][2]){ float s=sqrt(1.+m[1][1]-m[0][0]-m[2][2])*2.; q=vec4((m[1][0]+m[0][1])/s,.25*s,(m[2][1]+m[1][2])/s,(m[2][0]-m[0][2])/s); }
+        else { float s=sqrt(1.+m[2][2]-m[0][0]-m[1][1])*2.; q=vec4((m[2][0]+m[0][2])/s,(m[2][1]+m[1][2])/s,.25*s,(m[0][1]-m[1][0])/s); }
+        return q; }
+      vec4 qmul(vec4 a,vec4 b){ return vec4(a.w*b.xyz+b.w*a.xyz+cross(a.xyz,b.xyz),a.w*b.w-dot(a.xyz,b.xyz)); }
+      void dqb(mat4 m,float w,vec4 q0,inout vec4 r,inout vec4 d){ vec4 q=m2q(m); if(dot(q,q0)<0.) w=-w; vec4 e=.5*qmul(vec4(m[3].xyz,0.),q); r+=w*q; d+=w*e; }`);
+    sh.vertexShader=sh.vertexShader.replace("#include <skinnormal_vertex>",`
+      vec4 q0=m2q(boneMatX); vec4 dqR=vec4(0.), dqD=vec4(0.);
+      dqb(boneMatX,skinWeight.x,q0,dqR,dqD); dqb(boneMatY,skinWeight.y,q0,dqR,dqD); dqb(boneMatZ,skinWeight.z,q0,dqR,dqD); dqb(boneMatW,skinWeight.w,q0,dqR,dqD);
+      float dqL=length(dqR); dqR/=dqL; dqD/=dqL;
+      objectNormal=objectNormal+2.*cross(dqR.xyz,cross(dqR.xyz,objectNormal)+dqR.w*objectNormal);`);
+    sh.vertexShader=sh.vertexShader.replace("#include <skinning_vertex>",`
+      transformed=transformed+2.*cross(dqR.xyz,cross(dqR.xyz,transformed)+dqR.w*transformed)+2.*(dqR.w*dqD.xyz-dqD.w*dqR.xyz+cross(dqR.xyz,dqD.xyz));`);
+  };
+  const mesh=new T.SkinnedMesh(g,mat); mesh.castShadow=true; mesh.receiveShadow=true; mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new T.Skeleton(bones)); mesh.frustumCulled=false;
   // направления костей в покое
   const J={}; A.bones.forEach(([nm,,p])=>J[nm]=new T.Vector3(...p));
   const CH={Hips:"Spine",Spine:"Spine1",Spine1:"Spine2",Spine2:"Neck",Neck:"Head",Head:"HeadTop_End"};
   ["Left","Right"].forEach(s=>Object.assign(CH,{[s+"Shoulder"]:s+"Arm",[s+"Arm"]:s+"ForeArm",[s+"ForeArm"]:s+"Hand",[s+"Hand"]:s+"HandEnd",[s+"UpLeg"]:s+"Leg",[s+"Leg"]:s+"Foot",[s+"Foot"]:s+"ToeBase",[s+"ToeBase"]:s+"Toe_End"}));
   const rest={}; for(const k in CH) rest[k]=J[CH[k]].clone().sub(J[k]).normalize();
-  return {mesh,bones,byName,rest,J};
+  const curlAxis={};
+  ["Left","Right"].forEach(s=>{ const d=J[s+"HandEnd"].clone().sub(J[s+"Hand"]).normalize(); const med=new T.Vector3(s==="Left"?-1:1,0,0); curlAxis[s]=new T.Vector3().crossVectors(d,med).normalize(); });
+  return {mesh,bones,byName,rest,J,curlAxis};
 }
 
 function dumbbell(){
-  const g=new T.Group(), m=new T.MeshStandardMaterial({color:0x333333,roughness:.5,metalness:.4});
+  const g=new T.Group(), m=new T.MeshStandardMaterial({color:0x2b2b2b,roughness:.35,metalness:.7});
   const h=new T.Mesh(new T.CylinderGeometry(.014,.014,.16,12),m); h.rotation.z=Math.PI/2; g.add(h);
-  [-.07,.07].forEach(x=>{const p=new T.Mesh(new T.CylinderGeometry(.045,.045,.035,16),m); p.rotation.z=Math.PI/2; p.position.x=x; g.add(p);});
+  [-.07,.07].forEach(x=>{const p=new T.Mesh(new T.CylinderGeometry(.045,.045,.035,6),m); p.rotation.z=Math.PI/2; p.position.x=x; g.add(p);});
+  g.traverse(o=>{if(o.isMesh) o.castShadow=true;});
   return g;
 }
 function to3(x2,y2,front){ return front? new T.Vector3((x2-100)*S2D,(FLOOR2D-y2)*S2D,0) : new T.Vector3(0,(FLOOR2D-y2)*S2D,(x2-100)*S2D); }
@@ -44,15 +65,21 @@ function to3(x2,y2,front){ return front? new T.Vector3((x2-100)*S2D,(FLOOR2D-y2)
 function init(host){
   if(!R){
     const renderer=new T.WebGLRenderer({antialias:true,alpha:true}); renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
-    renderer.outputColorSpace=T.SRGBColorSpace;
+    renderer.outputColorSpace=T.SRGBColorSpace; renderer.toneMapping=T.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05;
+    renderer.shadowMap.enabled=true; renderer.shadowMap.type=T.PCFShadowMap;
     const scene=new T.Scene();
-    scene.add(new T.HemisphereLight(0xffffff,0x8a8a8a,1.4));
-    const d=new T.DirectionalLight(0xffffff,2.0); d.position.set(1.5,3,2.5); scene.add(d);
-    const d2=new T.DirectionalLight(0xffffff,0.6); d2.position.set(-2,1.5,-2); scene.add(d2);
-    const floor=new T.Mesh(new T.CircleGeometry(1.6,48),new T.MeshStandardMaterial({color:0xe6e6e6,roughness:1})); floor.rotation.x=-Math.PI/2; scene.add(floor);
+    // мягкое окружение «студия»
+    const env=new T.Scene(), eb=new T.Mesh(new T.SphereGeometry(10,24,16),new T.MeshBasicMaterial({color:0x6d6d6d,side:T.BackSide})); env.add(eb);
+    [[0,8,0,6,0xffffff,3],[6,3,4,4,0xfff1e6,2.2],[-6,2,-3,4,0xe6efff,1.4]].forEach(([x,y,z,s,c,k])=>{ const q=new T.Mesh(new T.PlaneGeometry(s,s),new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(k),side:T.DoubleSide})); q.position.set(x,y,z); q.lookAt(0,0,0); env.add(q); });
+    const pm=new T.PMREMGenerator(renderer); scene.environment=pm.fromScene(env,0.04).texture; pm.dispose();
+    scene.add(new T.HemisphereLight(0xffffff,0x9a8f86,0.55));
+    const d=new T.DirectionalLight(0xfff4ea,2.4); d.position.set(1.6,3.4,2.2); d.castShadow=true;
+    d.shadow.mapSize.set(1024,1024); Object.assign(d.shadow.camera,{left:-1.6,right:1.6,top:2.6,bottom:-1,near:.5,far:8}); d.shadow.bias=-0.0006; d.shadow.normalBias=0.02; d.shadow.radius=4; scene.add(d);
+    const rim=new T.DirectionalLight(0xdfe9ff,1.1); rim.position.set(-2.2,2.2,-2.5); scene.add(rim);
+    const floor=new T.Mesh(new T.CircleGeometry(1.8,64),new T.MeshStandardMaterial({color:0xe9e6e1,roughness:.95})); floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
     const camera=new T.PerspectiveCamera(32,1,.05,30);
     const M=build(); scene.add(M.mesh);
-    const dbR=dumbbell(), dbL=dumbbell(); M.byName.RightHand.add(dbR); M.byName.LeftHand.add(dbL);
+    const dbR=dumbbell(), dbL=dumbbell(); props0=null; M.byName.RightHand.add(dbR); M.byName.LeftHand.add(dbL);
     [dbR,dbL].forEach((g,i)=>{const h=i?M.byName.LeftHand:M.byName.RightHand, e=M.J[(i?"Left":"Right")+"HandEnd"], w=M.J[(i?"Left":"Right")+"Hand"]; g.position.copy(e.clone().sub(w).multiplyScalar(.45));});
     const props=new T.Group(); scene.add(props);
     R={renderer,scene,camera,M,props,dbR,dbL,yaw:0,pitch:.12,dist:4.2};
@@ -89,20 +116,33 @@ function dirs(P,front){
   }
   // стопы стоят ровно, если нога на полу
   const flat=(f)=>P[f]&&P[f][1]>158&&!(P.p&&P.p[1]>140);
+  if(R&&R.plank){ const fw=new T.Vector3(0,-0.25,1).normalize(); D.RightHand=D.LeftHand=fw; }
   if(!D.RightFoot&&flat("f")) D.RightFoot="rest";
   if(!D.LeftFoot&&flat(far("f"))) D.LeftFoot="rest";
   return D;
 }
 function applyPose(P,front){
   const M=R.M, D=dirs(P,front);
-  const order=["Hips","Spine","Spine1","Spine2","Neck","Head","LeftShoulder","LeftArm","LeftForeArm","LeftHand","RightShoulder","RightArm","RightForeArm","RightHand","LeftUpLeg","LeftLeg","LeftFoot","LeftToeBase","RightUpLeg","RightLeg","RightFoot","RightToeBase"];
+  const order=["Hips","Spine","Spine1","Spine2","Neck","Head","LeftShoulder","LeftArm","LeftForeArm","LeftHand","LeftFingers","RightShoulder","RightArm","RightForeArm","RightHand","RightFingers","LeftUpLeg","LeftLeg","LeftFoot","LeftToeBase","RightUpLeg","RightLeg","RightFoot","RightToeBase"];
   const world={};
   order.forEach(nm=>{
     const b=M.byName[nm], par=b.parent&&b.parent.isBone?b.parent.name:null;
     const pw=par?world[par]:new T.Quaternion();
     let qw;
     const d=D[nm];
-    if(d==="rest") qw=new T.Quaternion();
+    if(/Shoulder$/.test(nm)){
+      const arm=D[nm.replace("Shoulder","Arm")];
+      const elev=arm?Math.acos(Math.max(-1,Math.min(1,-arm.y))):0;   // 0 — рука вниз, π — вверх
+      const fwd=arm?Math.max(0,arm.z):0;
+      const lift=Math.max(0,elev-1.0)*0.32, prot=fwd*0.18, sg=nm[0]==="L"?1:-1;
+      qw=pw.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(0,-sg*prot,sg*lift)));
+    }
+    else if(/Fingers$/.test(nm)){
+      const s=nm.startsWith("Left")?"Left":"Right";
+      const grip=R.grip?(R.grip[s]||0):0;
+      qw=pw.clone().multiply(new T.Quaternion().setFromAxisAngle(M.curlAxis[s],grip));
+    }
+    else if(d==="rest") qw=new T.Quaternion();
     else if(d) qw=new T.Quaternion().setFromUnitVectors(M.rest[nm],d);
     else qw=pw.clone();
     world[nm]=qw;
@@ -113,6 +153,15 @@ function applyPose(P,front){
   const off=front? new T.Vector3((p[0]-STAND_P[0])*S2D,-(p[1]-STAND_P[1])*S2D,0) : new T.Vector3(0,-(p[1]-STAND_P[1])*S2D,(p[0]-STAND_P[0])*S2D);
   M.byName.Hips.position.copy(base).add(off);
   M.mesh.updateMatrixWorld(true);
+  if(R.plank){ // повернуть тело вокруг носков, чтобы ладони легли на пол
+    const t1=new T.Vector3(), t2=new T.Vector3(), h1=new T.Vector3(), h2=new T.Vector3();
+    M.byName.LeftToe_End.getWorldPosition(t1); M.byName.RightToe_End.getWorldPosition(t2); M.byName.LeftFingers.getWorldPosition(h1); M.byName.RightFingers.getWorldPosition(h2);
+    const pv=t1.add(t2).multiplyScalar(.5), hd=h1.add(h2).multiplyScalar(.5);
+    const ang=Math.atan2(hd.y-pv.y-0.03,hd.z-pv.z);
+    const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),ang), hp=M.byName.Hips;
+    hp.position.sub(pv).applyQuaternion(q).add(pv); hp.quaternion.premultiply(q);
+    M.mesh.updateMatrixWorld(true);
+  }
 }
 function lowestY(){
   const m=R.M.mesh, v=new T.Vector3(), n=m.geometry.attributes.position.count; let mn=1e9;
@@ -122,7 +171,7 @@ function lowestY(){
 function handY(){ const a=new T.Vector3(), b=new T.Vector3(); R.M.byName.RightHand.getWorldPosition(a); R.M.byName.LeftHand.getWorldPosition(b); return (a.y+b.y)/2; }
 
 function buildProps(pr,front){
-  const g=R.props; while(g.children.length) g.remove(g.children[0]);
+  const g=R.props; while(g.children.length){ const o=g.children[0]; g.remove(o); o.traverse(x=>{ if(x.geometry) x.geometry.dispose(); }); }
   const gray=new T.MeshStandardMaterial({color:0xbdbdbd,roughness:.8}), dark=new T.MeshStandardMaterial({color:0x555555,roughness:.4,metalness:.5});
   let bar=null;
   pr.forEach(x=>{
@@ -139,10 +188,15 @@ function buildProps(pr,front){
     }
   });
   R.dbR.visible=pr.includes("db"); R.dbL.visible=pr.includes("db")&&!ONE_DB[R.curId];
+  const holds=s=>(s==="Right"?R.dbR.visible:R.dbL.visible)||pr.some(x=>x.startsWith("bar:"))||R.curId==="row_bw";
+  const flatHand={pushup:1,pushup_n:1,pike:1,row:0};
+  R.grip={Left:flatHand[R.curId]?0.05:holds("Left")?1.25:0.35, Right:flatHand[R.curId]?0.05:holds("Right")?1.25:0.35};
+  if(R.curId==="row") R.grip.Left=0.1;
+  g.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
   return bar;
 }
 
-let raf=0, cur=null;
+let raf=0, cur=null, props0;
 let skel=null;
 function buildSkel(){
   const g=new T.Group(), M=R.M, mb=new T.MeshStandardMaterial({color:0xf2efe6,roughness:.55}), mj=new T.MeshStandardMaterial({color:0xc23b2e,roughness:.5});
@@ -166,7 +220,7 @@ const ONE_DB={goblet:1,row:1,ext:1};
 window.Rost3D={
   ok(){ try{ const c=document.createElement("canvas"); return !!(window.WebGLRenderingContext&&(c.getContext("webgl2")||c.getContext("webgl"))); }catch(e){ return false; } },
   show(host,pose,front,id){
-    init(host); R.curId=id; R.mode=window.ROST_MODE||"skin";
+    init(host); R.curId=id; R.plank={pushup:1,pushup_n:1,pike:1}[id]||0; R.mode=window.ROST_MODE||"skin";
     const bar=buildProps(pose.pr,front);
     // смещения по высоте для крайних поз
     const ground=P=>{ applyPose(P,front); return bar!=null? bar-0.02-handY() : -lowestY(); };

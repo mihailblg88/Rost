@@ -174,9 +174,9 @@ const POSES={
           B:{w:[112,82],e:[90,100],n:[112,100],h:[125,95],p:[66,134],k:[42,152],f:[20,168]}},
   floor:{pr:["floor","db"],A:o(LY,{e:[52,136],w:[54,110]}),B:o(LY,{e:[70,166],w:[68,140]})},
   pushup:{pr:["floor"],A:{f:[30,168],k:[57,155],p:[85,143],n:[140,118],h:[152,112],e:[140,143],w:[140,168]},
-          B:{f:[30,168],k:[57,163],p:[85,159],n:[140,150],h:[153,146],e:[124,140],w:[140,168]}},
+          B:{f:[30,168],k:[57,163],p:[85,159],n:[140,150],h:[153,146],e:[124,153],w:[140,168]}},
   pushup_n:{pr:["floor"],A:{f:[30,168],k:[57,155],p:[85,143],n:[140,118],h:[152,112],e:[134,143],w:[132,168]},
-          B:{f:[30,168],k:[57,163],p:[85,159],n:[140,150],h:[153,146],e:[118,142],w:[132,168]}},
+          B:{f:[30,168],k:[57,163],p:[85,159],n:[140,150],h:[153,146],e:[120,153],w:[132,168]}},
   ohp:{pr:["floor","db"],A:o(FR,{e:[76,76],w:[78,52],e2:[124,76],w2:[122,52]}),B:o(FR,{e:[86,30],w:[84,6],e2:[114,30],w2:[116,6]})},
   pike:{pr:["floor"],A:{f:[40,168],k:[62,134],p:[85,100],n:[122,125],h:[130,135],e:[128,147],w:[135,168]},
         B:{f:[40,168],k:[64,136],p:[90,105],n:[122,142],h:[127,155],e:[113,158],w:[135,168]}},
@@ -667,7 +667,7 @@ function vSet(){
   <div class="row" style="margin-top:8px"><button class="grow" onclick="exportData()">Скопировать данные</button><button class="grow" onclick="importData()">Вставить данные</button></div>
   <textarea id="bk" rows="4" style="margin-top:8px;display:none"></textarea>
   <button id="bkGo" class="pri block" style="margin-top:8px;display:none" onclick="doImport()">Восстановить из текста</button></div>
-  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.5</div>`;
+  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.6</div>`;
   $("#view").innerHTML=h;
 }
 function setPlan(k){ if(S.plan!==k){ S.plan=k; S.nextDay=0; save(); render(); } }
