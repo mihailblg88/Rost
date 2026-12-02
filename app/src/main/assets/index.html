@@ -364,6 +364,7 @@ function vWork(){
   <div style="margin-top:10px">`;
   day.ex.forEach(([k,s,a,b])=>{const e=resolveEx(k);h+=`<div class="list-item" onclick="showEx('${e.id}')"><span class="exlink">🖼 ${esc(e.n)}</span><span class="muted">${s}×${a}–${b}</span></div>`;});
   h+=`</div><button class="pri block" style="margin-top:12px" onclick="startWorkout(${d})">Начать тренировку</button>
+  <button class="block" style="margin-top:8px" onclick="startCustom()">✍️ Своя тренировка / записать сделанное</button>
   <div class="row" style="margin-top:8px">${P.days.map((x,i)=>i===d?"":`<button class="small grow" onclick="startWorkout(${i})">Начать «${esc(x.n)}»</button>`).join("")}</div></div>`;
   h+=`${S.goal==="cut"?`<div class="card" style="border-color:var(--acc2)"><h3>Режим: сжигание жира</h3><div class="muted">Главное на дефиците — сохранить мышцы: тренируйся так же тяжело и старайся держать рабочие веса. Не добавляй лишних подходов — восстановление хуже. Плюс 8–10 тыс. шагов в день.</div></div>`:""}<div class="card"><h3>Как расти</h3><div class="muted">
   • Держи диапазон повторов. Когда во всех подходах сделал верх диапазона — в следующий раз бери тяжелее гантель или усложняй вариант (паузы, медленный негатив, рюкзак с весом).<br>
@@ -385,45 +386,104 @@ function startWorkout(d){
 }
 function vActive(){
   const A=S.active;
-  setHead(A.day, "Начало в "+fmtTime(A.start));
-  let h="";
+  setHead(A.day, fmtDate(A.date)+" · начало в "+fmtTime(A.start));
+  let h=`<div class="card"><div class="row"><div class="grow"><label>Дата</label><input type="date" value="${A.date}" onchange="setActDate(this.value)"></div><div class="grow"><label>Начало</label><input type="time" value="${fmtTime(A.start)}" onchange="setActTime(this.value)"></div></div>
+  <div class="muted" style="margin-top:6px">Убирай ✕ то, что не делал, и добавляй своё внизу.</div></div>`;
   A.ex.forEach((e,ei)=>{
-    const lr=lastResult(e.id), x=EX[e.id]||{};
-    h+=`<div class="card"><div class="ex-head"><div><h2 class="exlink" onclick="showEx('${e.id}')">${esc(e.name)} 🖼</h2><div class="muted">Цель: ${e.sets.length}×${e.min}–${e.max}${e.bw?" · вес = доп. отягощение":""}</div></div>
-    <button class="small" onclick="addSet(${ei})">+ подход</button></div>
+    const lr=lastResult(e.id), x=EX[e.id]||{}, pic=!!POSES[e.id];
+    const goal=e.min?`Цель: ${e.sets.length}×${e.min}–${e.max}`:"Своё упражнение";
+    h+=`<div class="card" id="exc${ei}"><div class="ex-head"><div><h2 ${pic?`class="exlink" onclick="showEx('${e.id}')"`:""}>${esc(e.name)}${pic?" 🖼":""}</h2><div class="muted">${goal}${e.bw?" · вес = доп. отягощение":""}</div></div>
+    <div class="row"><button class="small" onclick="addSet(${ei})">+ подход</button><button class="small danger" onclick="delActEx(${ei})">✕</button></div></div>
     ${x.tip?`<div class="muted" style="margin:4px 0">${esc(x.tip)}</div>`:""}
     ${lr?`<span class="tag">Прошлый раз (${fmtDate(lr.date)}): ${lr.sets.map(s=>(s.w?s.w+"×":"")+s.r).join(", ")}</span>`:""}
-    ${progressHint(e.id,e.sets.length,e.max)}
+    ${e.max?progressHint(e.id,e.sets.length,e.max):""}
     <div class="set muted" style="font-size:12px"><span></span><span style="text-align:center">кг</span><span style="text-align:center">повторы</span><span></span></div>`;
     e.sets.forEach((s,si)=>{
       h+=`<div class="set"><span class="n">${si+1}</span>
       <input inputmode="decimal" placeholder="${e.bw?"0":"кг"}" value="${esc(s.w)}" onchange="setVal(${ei},${si},'w',this.value)">
-      <input inputmode="numeric" placeholder="${e.min}–${e.max}" value="${esc(s.r)}" onchange="setVal(${ei},${si},'r',this.value)">
+      <input inputmode="numeric" placeholder="${e.min?e.min+"–"+e.max:"повт."}" value="${esc(s.r)}" onchange="setVal(${ei},${si},'r',this.value)">
       <button class="chk ${s.done?"done":""}" onclick="toggleSet(${ei},${si})">✓</button></div>`;
     });
     h+=`</div>`;
   });
-  h+=`<button class="pri block" onclick="finishWorkout()">Завершить и сохранить</button>
+  if(!A.ex.length) h+=`<div class="empty">Пока пусто. Добавь упражнения ниже.</div>`;
+  h+=`<div class="card"><h2>Добавить упражнение</h2>
+  <div class="muted">Одно или сразу несколько, через запятую. Можно с подходами: «подтягивания 3х8, жим стоя 3х10 12кг, подъём ног 3х15».</div>
+  <div class="row" style="margin-top:8px"><input id="exq" class="grow" placeholder="Напр.: подтягивания 3х8" autocomplete="off" oninput="exSuggest()" onkeydown="if(event.key==='Enter') exParse()"><button class="small" onclick="exParse()">＋</button></div>
+  <div id="exsug" class="row wrap" style="margin-top:6px"></div></div>
+  <button class="pri block" onclick="finishWorkout()">Завершить и сохранить</button>
   <button class="block danger" style="margin-top:8px" onclick="cancelWorkout()">Отменить тренировку</button>`;
   $("#view").innerHTML=h;
 }
+/* ---- свободная запись упражнений ---- */
+const EXAL={pull:"подтягивания,подтягивание,турник,подтягиваться",chin:"подтягивания обратным хватом,обратный хват",row:"тяга гантели,тяга в наклоне,тяга",row_bw:"тяга под столом,австралийские подтягивания",
+  floor:"жим лежа,жим гантелей лежа,жим,жим на полу",ohp:"жим стоя,жим над головой,армейский жим,жим вверх",pushup:"отжимания,отжимание",pushup_n:"узкие отжимания,отжимания узко",pike:"щучка,отжимания щучкой",
+  goblet:"присед,приседания,гоблет",sq_bw:"приседания без веса,присед без веса",bulg:"выпады,болгарские выпады,болгарские",rdl:"румынская тяга,становая",hip_bw:"ягодичный мост,мостик",calf:"икры,подъем на носки,носки",
+  lat:"махи,махи в стороны,дельты",curl:"бицепс,сгибания,сгибания на бицепс",ext:"трицепс,французский жим,разгибания",knee:"подъем ног,подъем ног на перекладине,подъем коленей,ноги на перекладине,пресс на турнике,пресс на перекладине",
+  crunch:"скручивания,пресс,обратные скручивания",shrug:"шраги,трапеции",hang:"вис,вис на перекладине"};
+function exSearch(q,lim){
+  q=normS(q); if(q.length<2) return [];
+  const w=q.split(/\s+/), out=[];
+  Object.keys(EX).forEach((id,i)=>{ const nm=normS(EX[id].n), al=normS(EXAL[id]||"").replace(/ё/g,"е"), hay=nm+","+al;
+    if(!w.every(t=>hay.includes(t))) return;
+    let s=i/100; if(al.split(",").includes(q)) s-=3; if(nm.startsWith(q)) s-=2; out.push([s,id]); });
+  return out.sort((a,b)=>a[0]-b[0]).slice(0,lim||6).map(z=>z[1]);
+}
+function exSuggest(){
+  const v=$("#exq").value, parts=v.split(/[,;\n]/), last=(parts[parts.length-1]||"").replace(/\d.*$/,"").trim(), el=$("#exsug");
+  const r=exSearch(last,6);
+  el.innerHTML=r.map(id=>`<button class="small" onclick="exAddOne('${id}')">${esc(EX[id].n)}</button>`).join("")+(last.length>=3?`<button class="small" onclick='exAddCustom(${JSON.stringify(last)})'>＋ «${esc(last)}» как своё</button>`:"");
+}
+function mkActEx(id,name,bw){ const lr=lastResult(id); const pl=planEx(id);
+  return {id,name,bw:!!bw,min:pl?pl[2]:0,max:pl?pl[3]:0,sets:Array.from({length:pl?pl[1]:3},(_,i)=>({w:lr&&lr.sets[i]?lr.sets[i].w:"",r:"",done:false}))}; }
+function planEx(id){ for(const d of planDays().days) for(const e of d.ex) if(resolveEx(e[0]).id===id) return e; return null; }
+function exAddOne(id){ S.active.ex.push(mkActEx(id,EX[id].n,EX[id].bw)); $("#exq").value=""; save(); render(); }
+function exAddCustom(name){ name=name.trim(); name=name.charAt(0).toUpperCase()+name.slice(1); S.active.ex.push(mkActEx("c_"+normS(name).replace(/\s+/g,"_"),name,false)); save(); render(); }
+function exParse(){
+  const v=$("#exq").value.trim(); if(!v) return;
+  const miss=[];
+  v.split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean).forEach(part=>{
+    let m, sets=0, reps=0, w="", list=null;
+    const wm=part.match(/(\d+[.,]?\d*)\s*(кг|kg)/i); if(wm){ w=String(num(wm[1])); part=part.replace(wm[0]," "); }
+    part=part.replace(/\s(по|с весом|вес)\s*$/i," ");
+    if((m=part.match(/(\d+)\s*[xх×*]\s*(\d+)/i))){ sets=+m[1]; reps=+m[2]; part=part.replace(m[0]," "); }
+    else if((m=part.match(/(\d+)\s*(?:подход\S*\s*)?по\s*(\d+)/i))){ sets=+m[1]; reps=+m[2]; part=part.replace(m[0]," "); }
+    else if((m=part.match(/(\d+(?:\s+\d+)+)\s*$/))){ list=m[1].trim().split(/\s+/).map(Number); part=part.replace(m[0]," "); }
+    else if((m=part.match(/(\d+)\s*(?:раз|повт\S*)?\s*$/))){ sets=1; reps=+m[1]; part=part.replace(m[0]," "); }
+    const name=part.replace(/\s+/g," ").trim(); if(!name) return;
+    const id=exSearch(name,1)[0];
+    const e=id?mkActEx(id,EX[id].n,EX[id].bw):mkActEx("c_"+normS(name).replace(/\s+/g,"_"),name.charAt(0).toUpperCase()+name.slice(1),false);
+    if(!id) miss.push(name);
+    if(list) e.sets=list.map(r=>({w,r:String(r),done:true}));
+    else if(sets) e.sets=Array.from({length:sets},()=>({w,r:String(reps),done:true}));
+    S.active.ex.push(e);
+  });
+  $("#exq").value=""; save(); render();
+  if(miss.length) toast("Добавил как своё: "+miss.join(", "));
+}
+function delActEx(ei){ const e=S.active.ex[ei]; if(e.sets.some(s=>s.done)&&!confirm("Убрать «"+e.name+"»?")) return; S.active.ex.splice(ei,1); save(); render(); }
+function setActDate(v){ if(!v) return; const t=fmtTime(S.active.start); S.active.date=v; S.active.start=tsFor(v,t); save(); render(); }
+function setActTime(v){ if(!v) return; S.active.start=tsFor(S.active.date,v); save(); render(); }
+function startCustom(){ S.active={id:uid(),date:today(),start:Date.now(),day:"Своя тренировка",dayIdx:-1,ex:[]}; save(); render(); }
 function setVal(ei,si,f,v){ S.active.ex[ei].sets[si][f]=v; save(); }
 function addSet(ei){ const s=S.active.ex[ei].sets; const l=s[s.length-1]||{w:""}; s.push({w:l.w,r:"",done:false}); save(); render(); }
 function toggleSet(ei,si){
   const s=S.active.ex[ei].sets[si];
   // берём значения прямо из полей, если onchange ещё не сработал
-  const row=document.querySelectorAll(".card")[ei].querySelectorAll(".set")[si+1];
+  const card=document.getElementById("exc"+ei); const row=card&&card.querySelectorAll(".set")[si+1];
   if(row){ const ins=row.querySelectorAll("input"); s.w=ins[0].value; s.r=ins[1].value; }
   s.done=!s.done;
-  if(s.done){ if(!s.r){ s.r=String(S.active.ex[ei].max); } startRest(S.restSec); }
+  if(s.done){ if(!s.r&&S.active.ex[ei].max){ s.r=String(S.active.ex[ei].max); } startRest(S.restSec); }
   save(); render();
 }
 function finishWorkout(){
   const A=S.active;
   const ex=A.ex.map(e=>({id:e.id,name:e.name,sets:e.sets.filter(s=>s.done||num(s.r)>0).map(s=>({w:num(s.w),r:num(s.r)}))})).filter(e=>e.sets.length);
   if(!ex.length){ if(!confirm("Ни одного подхода не отмечено. Всё равно завершить без сохранения?")) return; S.active=null; save(); render(); return; }
-  S.workouts.push({id:A.id,date:A.date,start:A.start,end:Date.now(),day:A.day,ex});
-  S.nextDay=(A.dayIdx+1)%planDays().days.length;
+  const now=Date.now(), end=(A.date===today()&&A.start<=now&&now-A.start<5*3600e3)?now:A.start;
+  S.workouts.push({id:A.id,date:A.date,start:A.start,end,day:A.day,ex});
+  S.workouts.sort((a,b)=>a.start-b.start);
+  if(A.dayIdx>=0) S.nextDay=(A.dayIdx+1)%planDays().days.length;
   S.active=null; stopRest(); save(); toast("Тренировка сохранена 💪"); go("log");
 }
 function cancelWorkout(){ if(confirm("Отменить тренировку? Записанные подходы пропадут.")){ S.active=null; stopRest(); save(); render(); } }
@@ -463,8 +523,8 @@ function vLog(){
     D.w.forEach(w=>{
       const vol=w.ex.reduce((a,e)=>a+e.sets.reduce((b,s)=>b+s.w*s.r,0),0);
       const mins=Math.round((w.end-w.start)/60000);
-      h+=`<div style="margin:6px 0 10px"><div class="row between"><b>🏋️ ${esc(w.day)} · ${fmtTime(w.start)}–${fmtTime(w.end)}</b><button class="small danger" onclick="delWorkout('${w.id}')">🗑</button></div>
-      <div class="muted">${mins} мин${vol?` · объём ${Math.round(vol)} кг`:""}</div>`;
+      h+=`<div style="margin:6px 0 10px"><div class="row between"><b>🏋️ ${esc(w.day)} · ${fmtTime(w.start)}${w.end-w.start>60000?"–"+fmtTime(w.end):""}</b><button class="small danger" onclick="delWorkout('${w.id}')">🗑</button></div>
+      <div class="muted">${[mins>0?mins+" мин":"",vol?"объём "+Math.round(vol)+" кг":""].filter(Boolean).join(" · ")}</div>`;
       w.ex.forEach(e=>{h+=`<div class="list-item"><span>${esc(e.name)}</span><span class="muted">${e.sets.map(s=>(s.w?s.w+"×":"")+s.r).join(", ")}</span></div>`;});
       h+=`</div>`;
     });
@@ -760,7 +820,7 @@ function vSet(){
   <div class="row" style="margin-top:8px"><button class="grow" onclick="exportData()">Скопировать данные</button><button class="grow" onclick="importData()">Вставить данные</button></div>
   <textarea id="bk" rows="4" style="margin-top:8px;display:none"></textarea>
   <button id="bkGo" class="pri block" style="margin-top:8px;display:none" onclick="doImport()">Восстановить из текста</button></div>
-  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.7</div>`;
+  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.8</div>`;
   $("#view").innerHTML=h;
 }
 function setPlan(k){ if(S.plan!==k){ S.plan=k; S.nextDay=0; save(); render(); } }
