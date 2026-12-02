@@ -13,3 +13,8 @@
 Запустить вручную: вкладка **Actions → Сборка APK → Run workflow**.
 
 Всё приложение — в `app/src/main/assets/index.html`.
+
+## 3D
+- `assets/three.global.js` — three.js (MIT, © Three.js Authors), собран в один скрипт.
+- `assets/athlete.js` — модель (Hunyuan 3D), облегчена до 41 тыс. треугольников, свой скелет из 27 костей.
+- `assets/viewer3d.js` — позы упражнений по схемам из index.html.
