@@ -286,7 +286,8 @@ function showEx(id){
 let v3state=0; // 0 не загружено, 1 грузится, 2 готово, -1 ошибка
 function viewMode(){ return S.view3d===false?"2d":(S.view3d==="skel"?"skel":(S.view3d==="2d"?"2d":"skin")); }
 function use3d(){ return viewMode()!=="2d" && v3state!==-1 && supports3d(); }
-function supports3d(){ try{ const c=document.createElement("canvas"); return !!(c.getContext("webgl2")||c.getContext("webgl")); }catch(e){ return false; } }
+let _gl3=null;
+function supports3d(){ if(_gl3===null){ try{ const c=document.createElement("canvas"); const g=c.getContext("webgl2")||c.getContext("webgl"); _gl3=!!g; const ext=g&&g.getExtension("WEBGL_lose_context"); if(ext) ext.loseContext(); }catch(e){ _gl3=false; } } return _gl3; }
 function loadScript(src){ return new Promise((ok,bad)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=bad; document.head.appendChild(s); }); }
 function start3d(id){
   window.ROST_MODE=viewMode();
@@ -667,7 +668,7 @@ function vSet(){
   <div class="row" style="margin-top:8px"><button class="grow" onclick="exportData()">Скопировать данные</button><button class="grow" onclick="importData()">Вставить данные</button></div>
   <textarea id="bk" rows="4" style="margin-top:8px;display:none"></textarea>
   <button id="bkGo" class="pri block" style="margin-top:8px;display:none" onclick="doImport()">Восстановить из текста</button></div>
-  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.6</div>`;
+  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.6.1</div>`;
   $("#view").innerHTML=h;
 }
 function setPlan(k){ if(S.plan!==k){ S.plan=k; S.nextDay=0; save(); render(); } }

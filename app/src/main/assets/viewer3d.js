@@ -83,7 +83,8 @@ function init(host){
     [dbR,dbL].forEach((g,i)=>{const h=i?M.byName.LeftHand:M.byName.RightHand, e=M.J[(i?"Left":"Right")+"HandEnd"], w=M.J[(i?"Left":"Right")+"Hand"]; g.position.copy(e.clone().sub(w).multiplyScalar(.45));});
     const props=new T.Group(); scene.add(props);
     R={renderer,scene,camera,M,props,dbR,dbL,yaw:0,pitch:.12,dist:4.2};
-    const el=renderer.domElement; el.style.touchAction="none"; el.style.width="100%"; el.style.display="block";
+    const el=renderer.domElement; el.style.touchAction="none";
+    el.addEventListener("webglcontextlost",e=>{ e.preventDefault(); cancelAnimationFrame(raf); const host=el.parentNode; R=null; skel=null; if(cur&&host){ const c=cur; cur=null; setTimeout(()=>window.Rost3D.show(host,c.pose,c.front,c.id),50); } },false); el.style.width="100%"; el.style.display="block";
     let dn=null;
     el.addEventListener("pointerdown",e=>{dn=[e.clientX,e.clientY,R.yaw,R.pitch];el.setPointerCapture(e.pointerId);});
     el.addEventListener("pointermove",e=>{ if(!dn) return; R.yaw=dn[2]-(e.clientX-dn[0])*0.01; R.pitch=Math.max(-.2,Math.min(1.2,dn[3]+(e.clientY-dn[1])*0.006)); R.userMoved=true; });
@@ -218,7 +219,7 @@ function updSkel(){
 }
 const ONE_DB={goblet:1,row:1,ext:1};
 window.Rost3D={
-  ok(){ try{ const c=document.createElement("canvas"); return !!(window.WebGLRenderingContext&&(c.getContext("webgl2")||c.getContext("webgl"))); }catch(e){ return false; } },
+
   show(host,pose,front,id){
     init(host); R.curId=id; R.plank={pushup:1,pushup_n:1,pike:1}[id]||0; R.mode=window.ROST_MODE||"skin";
     const bar=buildProps(pose.pr,front);
@@ -232,7 +233,7 @@ window.Rost3D={
     }
     const lying=pose.A.p&&pose.A.p[1]>130;
     R.yaw=front?0.35:(-Math.PI/2+0.45); R.pitch=lying?0.45:0.12; R.dist=lying?3.6:(bar!=null?5.6:4.3); R.userMoved=false;
-    cur={pose,front,keys,gA,gB,ty:lying?0.35:(bar!=null?1.3:0.85),t0:performance.now()};
+    cur={pose,front,id,keys,gA,gB,ty:lying?0.35:(bar!=null?1.3:0.85),t0:performance.now()};
     cancelAnimationFrame(raf);
     const frame=now=>{
       if(!cur) return;
