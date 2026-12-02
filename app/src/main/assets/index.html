@@ -70,6 +70,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4px 0}
 <main id="view"></main>
 <div id="timer"><div class="t" id="timerT">0:00</div><button class="small" onclick="addRest(30)">+30с</button><button class="small" onclick="stopRest()">✕</button></div>
 <div class="toast" id="toast"></div>
+<script src="foods.js"></script>
 <nav id="nav"></nav>
 
 <script>
@@ -89,6 +90,7 @@ const DEF = {
   active:null,      // текущая тренировка
   food:[],          // {id,ts,name,kcal,p}
   body:[],          // {id,date,w,waist,chest,arm}
+  myFoods:[],       // свои продукты {n,k,p,f,c,por,pc}
   nextDay:0
 };
 let S;
@@ -553,15 +555,30 @@ function vFood(){
   ${barRow("Углеводы",c,G.carbs,"г",S.diet==="lowcarb")}
   <div class="muted" style="margin-top:8px">${G.auto?`Расход за день ≈ ${G.tdee} ккал. ${S.goal==="cut"?"Цель — на 20% меньше, чтобы уходил жир.":S.goal==="bulk"?"Цель — на 300 ккал больше для роста мышц.":"Цель — на уровне расхода."}`:"Свои цели из Настроек."} Жиры и углеводы вписывать не обязательно — главное калории и белок.</div></div>
   <div class="card"><h2>Добавить еду</h2>
-  <input id="fName" placeholder="Что съел (напр. гречка с курицей)" list="fList">
+  <div class="seg" style="margin-bottom:10px"><button class="${foodMode==="lib"?"on":""}" onclick="foodMode='lib';render()">Из справочника</button><button class="${foodMode==="man"?"on":""}" onclick="foodMode='man';render()">Вручную</button></div>
+  ${foodMode==="lib"?`
+  <div class="row"><input id="dq" class="grow" placeholder="Напр.: гречка и курица" autocomplete="off" oninput="dishSuggest()" onkeydown="if(event.key==='Enter'){dishParse();}"><button class="small" onclick="dishParse()">＋</button></div>
+  <div id="dsug" class="row wrap" style="margin-top:6px"></div>
+  <div id="dish" style="margin-top:6px"></div>
+  <div class="row" style="margin-top:8px"><div class="grow"><label>Время</label><input id="fT" type="time" value="${k===today()?fmtTime(Date.now()):"12:00"}"></div></div>
+  <button class="pri block" style="margin-top:10px" onclick="addDish('${k}')">Добавить</button>
+  <details style="margin-top:10px"><summary>＋ Свой продукт (если нет в справочнике)</summary>
+    <input id="myN" placeholder="Название, напр. Сметана 0% Astro" style="margin-top:6px">
+    <div class="muted" style="margin-top:6px">На 100 г:</div>
+    <div class="row"><div class="grow"><label>Ккал</label><input id="myK" inputmode="decimal"></div><div class="grow"><label>Белки</label><input id="myP" inputmode="decimal"></div><div class="grow"><label>Жиры</label><input id="myF" inputmode="decimal"></div><div class="grow"><label>Углев.</label><input id="myC" inputmode="decimal"></div></div>
+    <div class="row"><div class="grow"><label>Обычная порция, г</label><input id="myPor" inputmode="decimal" placeholder="100"></div><div class="grow"><label>Вес 1 шт, г (необяз.)</label><input id="myPc" inputmode="decimal"></div></div>
+    <button class="block" style="margin-top:8px" onclick="addMyFood()">Сохранить продукт</button>
+    ${(S.myFoods||[]).length?`<div class="muted" style="margin-top:8px">Мои продукты:</div>`+S.myFoods.map((m,i)=>`<div class="list-item"><span>${esc(m.n)}<span class="muted"> · ${m.k} ккал, Б ${m.p}</span></span><button class="small danger" onclick="delMyFood(${i})">🗑</button></div>`).join(""):""}
+  </details>`:`
+  <input id="fName" placeholder="Что съел" list="fList">
   <datalist id="fList">${recentFoods().map(f=>`<option value="${esc(f.name)}">`).join("")}</datalist>
   <div class="row" style="margin-top:8px"><div class="grow"><label>Калории</label><input id="fK" inputmode="numeric" placeholder="ккал"></div>
   <div class="grow"><label>Белок, г</label><input id="fP" inputmode="decimal" placeholder="г"></div>
   <div class="grow"><label>Время</label><input id="fT" type="time" value="${k===today()?fmtTime(Date.now()):"12:00"}"></div></div>
   <div class="row"><div class="grow"><label>Жиры, г</label><input id="fF" inputmode="decimal" placeholder="необяз."></div>
   <div class="grow"><label>Углеводы, г</label><input id="fC" inputmode="decimal" placeholder="необяз."></div></div>
-  <button class="pri block" style="margin-top:10px" onclick="addFood('${k}')">Добавить</button>
-  ${recentFoods().length?`<div class="muted" style="margin-top:10px">Быстро добавить:</div><div class="row wrap" style="margin-top:4px">${recentFoods().slice(0,8).map((f,i)=>`<button class="small" onclick="quickFood(${i},'${k}')">${esc(f.name)} · ${Math.round(f.kcal)}</button>`).join("")}</div>`:""}
+  <button class="pri block" style="margin-top:10px" onclick="addFood('${k}')">Добавить</button>`}
+  ${recentFoods().length?`<div class="muted" style="margin-top:10px">Повторить:</div><div class="row wrap" style="margin-top:4px">${recentFoods().slice(0,8).map((f,i)=>`<button class="small" onclick="quickFood(${i},'${k}')">${esc(f.name.length>34?f.name.slice(0,32)+"…":f.name)} · ${Math.round(f.kcal)}</button>`).join("")}</div>`:""}
   </div>`;
   h+=`<div class="card"><h2>Записи</h2>`;
   if(!items.length) h+=`<div class="muted">Ещё ничего не записано.</div>`;
@@ -571,8 +588,83 @@ function vFood(){
   });
   h+=`</div>`;
   $("#view").innerHTML=h;
-  $("#fName").addEventListener("change",e=>{const f=recentFoods().find(x=>x.name===e.target.value);if(f){$("#fK").value=f.kcal;$("#fP").value=f.p;$("#fF").value=f.f||"";$("#fC").value=f.c||"";}});
+  if($("#fName")) $("#fName").addEventListener("change",e=>{const f=recentFoods().find(x=>x.name===e.target.value);if(f){$("#fK").value=f.kcal;$("#fP").value=f.p;$("#fF").value=f.f||"";$("#fC").value=f.c||"";}});
+  if($("#dish")) renderDish();
 }
+/* ====== Справочник продуктов и конструктор блюда ====== */
+let foodMode="lib", dish=[], _foods=null;
+const normS=s=>String(s||"").toLowerCase().replace(/ё/g,"е").trim();
+function baseFoods(){
+  if(!_foods){ _foods=(window.FOODS_RAW||"").trim().split("\n").map(l=>{const a=l.split("|");return {n:a[0],k:+a[1],p:+a[2],f:+a[3],c:+a[4],por:+a[5]||100,pc:+a[6]||0,al:(a[7]||"").split(",").map(normS).filter(Boolean)};}); }
+  return _foods;
+}
+function allFoods(){ return (S.myFoods||[]).map(m=>Object.assign({my:1,al:[]},m)).concat(baseFoods()); }
+function findFood(n){ return allFoods().find(x=>x.n===n); }
+function searchFoods(q,lim){
+  q=normS(q); if(!q) return [];
+  const w=q.split(/\s+/); const out=[];
+  allFoods().forEach((x,i)=>{
+    const nm=normS(x.n), hay=nm+" "+x.al.join(" ");
+    if(!w.every(t=>hay.includes(t))) return;
+    let s=i/1000;
+    if(x.my) s-=5;
+    if(x.al.includes(q)) s-=3;
+    if(nm.startsWith(q)) s-=2;
+    if(w.every(t=>nm.split(/[\s()\/,]+/).some(z=>z.startsWith(t)))) s-=1;
+    out.push([s,x]);
+  });
+  return out.sort((a,b)=>a[0]-b[0]).slice(0,lim||8).map(z=>z[1]);
+}
+const SPLIT=/\s*(?:\+|,|;|\sи\s|\sс\s|\sсо\s|\sплюс\s)\s*/i;
+function dishSuggest(){
+  const q=$("#dq").value, el=$("#dsug"); if(!el) return;
+  const parts=(" "+q+" ").split(SPLIT).map(s=>s.trim()).filter(Boolean);
+  const last=parts.length?parts[parts.length-1]:"";
+  const r=last.length>=2?searchFoods(last,6):[];
+  el.innerHTML=r.map(x=>`<button class="small" onclick='dishAdd(${JSON.stringify(x.n)},${JSON.stringify(last)})'>${esc(x.n)}</button>`).join("");
+}
+function dishAdd(n,q){ const x=findFood(n); if(!x) return; dish.push({n,q:q||n,g:x.por}); $("#dq").value=""; $("#dsug").innerHTML=""; renderDish(); }
+function dishParse(){
+  const q=$("#dq").value.trim(); if(!q) return;
+  const parts=(" "+q+" ").split(SPLIT).map(s=>s.trim()).filter(Boolean), miss=[];
+  parts.forEach(pt=>{ const m=pt.match(/^(.*?)(?:\s+(\d+[.,]?\d*)\s*(г|гр|грамм|шт)?\.?)?$/i); let name=pt, g=null, unit="";
+    if(m&&m[2]){ name=m[1]; g=num(m[2]); unit=(m[3]||"").toLowerCase(); }
+    const x=searchFoods(name,1)[0]; if(!x){ miss.push(pt); return; }
+    let gg=x.por; if(g){ gg=unit==="шт"&&x.pc?g*x.pc:g; }
+    dish.push({n:x.n,q:name,g:gg}); });
+  $("#dq").value=""; $("#dsug").innerHTML=""; renderDish();
+  if(miss.length) toast("Не нашёл: "+miss.join(", ")+" — добавь как свой продукт");
+}
+function dishTot(){ const t={k:0,p:0,f:0,c:0}; dish.forEach(d=>{const x=findFood(d.n); if(!x) return; const m=num(d.g)/100; t.k+=x.k*m; t.p+=x.p*m; t.f+=x.f*m; t.c+=x.c*m;}); return t; }
+function renderDish(){
+  const el=$("#dish"); if(!el) return;
+  if(!dish.length){ el.innerHTML=`<div class="muted">Напиши продукты через «и», «+» или запятую и нажми ＋. Можно сразу с граммами: «гречка 200 и курица 150», «яйца 3 шт».</div>`; return; }
+  let h="";
+  dish.forEach((d,i)=>{ const x=findFood(d.n)||{k:0,p:0,f:0,c:0}, m=num(d.g)/100;
+    const alts=searchFoods(d.q,10); if(!alts.find(a=>a.n===d.n)) alts.unshift(x);
+    h+=`<div style="border-top:1px solid var(--line);padding:8px 0">
+      <div class="row"><select class="grow" onchange="dishSet(${i},'n',this.value)">${alts.map(a=>`<option ${a.n===d.n?"selected":""}>${esc(a.n)}</option>`).join("")}</select><button class="small danger" onclick="dish.splice(${i},1);renderDish()">✕</button></div>
+      <div class="row" style="margin-top:6px"><input style="width:90px" inputmode="decimal" value="${d.g}" onchange="dishSet(${i},'g',this.value)"><span class="muted">г${x.pc&&num(d.g)%x.pc===0&&num(d.g)>0?" ("+(num(d.g)/x.pc)+" шт)":""}</span>
+      ${x.pc?`<button class="small" onclick="dishSet(${i},'g',Math.max(0,num(dish[${i}].g)-${x.pc}))">−1 шт</button><button class="small" onclick="dishSet(${i},'g',num(dish[${i}].g)+${x.pc})">+1 шт</button>`:""}
+      <span class="muted grow" style="text-align:right">${Math.round(x.k*m)} ккал · Б ${(x.p*m).toFixed(1)}</span></div></div>`; });
+  const t=dishTot();
+  h+=`<div class="card" style="background:var(--card2);margin:6px 0 0"><b>Итого: ${Math.round(t.k)} ккал</b><div class="muted">Белки ${t.p.toFixed(1)} г · Жиры ${t.f.toFixed(1)} г · Углеводы ${t.c.toFixed(1)} г</div></div>`;
+  el.innerHTML=h;
+}
+function dishSet(i,k,v){ if(k==="g") dish[i].g=Math.round(num(v)); else { dish[i].n=v; const x=findFood(v); if(x&&!dish[i].gTouched) dish[i].g=x.por; } if(k==="g") dish[i].gTouched=1; renderDish(); }
+function addDish(k){
+  if(!dish.length){ toast("Добавь хотя бы один продукт"); return; }
+  const t=dishTot(), name=dish.map(d=>`${d.n} ${Math.round(num(d.g))} г`).join(" + ");
+  S.food.push({id:uid(),ts:tsFor(k,$("#fT").value),name,kcal:Math.round(t.k),p:Math.round(t.p*10)/10,f:Math.round(t.f*10)/10,c:Math.round(t.c*10)/10,items:dish.map(d=>({n:d.n,g:num(d.g)}))});
+  dish=[]; save(); toast("Добавлено"); render();
+}
+function addMyFood(){
+  const n=$("#myN").value.trim(); if(!n){ toast("Введи название"); return; }
+  const m={n,k:num($("#myK").value),p:num($("#myP").value),f:num($("#myF").value),c:num($("#myC").value),por:num($("#myPor").value)||100,pc:num($("#myPc").value)||0};
+  if(!m.k&&!m.p){ toast("Введи калории и белок на 100 г"); return; }
+  S.myFoods=(S.myFoods||[]).filter(x=>x.n!==n); S.myFoods.unshift(m); save(); toast("Продукт сохранён"); render();
+}
+function delMyFood(i){ if(confirm("Удалить продукт «"+S.myFoods[i].n+"»?")){ S.myFoods.splice(i,1); save(); render(); } }
 function recentFoods(){ const seen=new Set(),out=[]; for(let i=S.food.length-1;i>=0&&out.length<20;i--){const f=S.food[i];const n=f.name.toLowerCase();if(!seen.has(n)){seen.add(n);out.push(f);}} return out; }
 function tsFor(k,t){ const [y,m,d]=k.split("-").map(Number); const [hh,mm]=(t||"12:00").split(":").map(Number); return new Date(y,m-1,d,hh,mm).getTime(); }
 function addFood(k){
@@ -668,7 +760,7 @@ function vSet(){
   <div class="row" style="margin-top:8px"><button class="grow" onclick="exportData()">Скопировать данные</button><button class="grow" onclick="importData()">Вставить данные</button></div>
   <textarea id="bk" rows="4" style="margin-top:8px;display:none"></textarea>
   <button id="bkGo" class="pri block" style="margin-top:8px;display:none" onclick="doImport()">Восстановить из текста</button></div>
-  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.6.1</div>`;
+  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.7</div>`;
   $("#view").innerHTML=h;
 }
 function setPlan(k){ if(S.plan!==k){ S.plan=k; S.nextDay=0; save(); render(); } }
