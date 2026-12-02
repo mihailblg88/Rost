@@ -263,10 +263,10 @@ function showEx(id){
   const e=EX[id], d=POSES[id]; if(!e) return;
   const m=document.createElement("div"); m.id="exModal";
   m.innerHTML=`<div class="exbox" onclick="event.stopPropagation()"><div class="row between"><h2 style="margin:0;color:#111">${esc(e.n)}</h2><button class="small" style="background:#eee;color:#111;border-color:#ccc" onclick="closeEx()">✕</button></div>
-  ${d?`<div class="seg" style="background:#eee;margin:8px 0"><button id="b3d" class="${use3d()?"on":""}" onclick="setView(true,'${id}')">3D</button><button id="b2d" class="${use3d()?"":"on"}" onclick="setView(false,'${id}')">Схема</button></div>
+  ${d?`<div class="seg" style="background:#eee;margin:8px 0"><button id="bm_skin" class="${use3d()&&viewMode()==="skin"?"on":""}" onclick="setView('skin','${id}')">3D</button><button id="bm_skel" class="${use3d()&&viewMode()==="skel"?"on":""}" onclick="setView('skel','${id}')">Скелет</button><button id="bm_2d" class="${use3d()?"":"on"}" onclick="setView('2d','${id}')">Схема</button></div>
   <div id="ex3d" style="display:${use3d()?"block":"none"};border-radius:12px;overflow:hidden;background:#f4f4f4;min-height:120px"><div style="padding:40px;text-align:center;color:#777">Загрузка 3D…</div></div>
   <svg id="exSvg" viewBox="0 -4 200 184" width="100%" style="max-height:46vh;display:${use3d()?"none":"block"}"></svg>
-  ${use3d()?'<div style="color:#777;font-size:12px;text-align:center">Крути фигуру пальцем</div>':""}`:""}
+  <div id="exHint" style="color:#777;font-size:12px;text-align:center;display:${use3d()?"block":"none"}">Крути фигуру пальцем</div>`:""}
   <ol style="color:#222;padding-left:20px;margin:8px 0">${(HOWTO[id]||[]).map(x=>`<li style="margin:3px 0">${esc(x)}</li>`).join("")}</ol>
   <div style="color:#c23b2e;font-size:13px">● Красным — мышцы, которые работают</div>${e.tip?`<div style="color:#555;font-size:14px;margin-top:4px">💡 ${esc(e.tip)}</div>`:""}</div>`;
   m.onclick=closeEx; document.body.appendChild(m);
@@ -284,22 +284,26 @@ function showEx(id){
   if(use3d()) start3d(id);
 }
 let v3state=0; // 0 не загружено, 1 грузится, 2 готово, -1 ошибка
-function use3d(){ return S.view3d!==false && v3state!==-1 && supports3d(); }
+function viewMode(){ return S.view3d===false?"2d":(S.view3d==="skel"?"skel":(S.view3d==="2d"?"2d":"skin")); }
+function use3d(){ return viewMode()!=="2d" && v3state!==-1 && supports3d(); }
 function supports3d(){ try{ const c=document.createElement("canvas"); return !!(c.getContext("webgl2")||c.getContext("webgl")); }catch(e){ return false; } }
 function loadScript(src){ return new Promise((ok,bad)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=bad; document.head.appendChild(s); }); }
 function start3d(id){
-  const go=()=>{ const host=document.getElementById("ex3d"); if(!host||v3state!==2) return; try{ window.Rost3D.show(host,POSES[id],!!FRONT[id],id); }catch(e){ v3state=-1; host.innerHTML='<div style="padding:20px;color:#a33">3D не запустилось — показываю схему</div>'; setView(false,id); } };
+  window.ROST_MODE=viewMode();
+  const go=()=>{ const host=document.getElementById("ex3d"); if(!host||v3state!==2) return; try{ window.Rost3D.show(host,POSES[id],!!FRONT[id],id); }catch(e){ v3state=-1; host.innerHTML='<div style="padding:20px;color:#a33">3D не запустилось — показываю схему</div>'; setView('2d',id); } };
   if(v3state===2) return go();
   if(v3state===1) return;
   v3state=1;
-  loadScript("three.global.js").then(()=>loadScript("athlete.js")).then(()=>loadScript("viewer3d.js")).then(()=>{ v3state=2; go(); }).catch(()=>{ v3state=-1; setView(false,id); });
+  loadScript("three.global.js").then(()=>loadScript("athlete.js")).then(()=>loadScript("viewer3d.js")).then(()=>{ v3state=2; go(); }).catch(()=>{ v3state=-1; setView('2d',id); });
 }
-function setView(on,id){
-  S.view3d=on; save();
+function setView(m,id){
+  if(m==="2d"||m===false){ S.view3d="2d"; } else { S.view3d=m===true?"skin":m; }
+  save(); const on=S.view3d!=="2d"; window.ROST_MODE=S.view3d;
   const a=document.getElementById("ex3d"), b=document.getElementById("exSvg");
   if(a) a.style.display=on?"block":"none"; if(b) b.style.display=on?"none":"block";
-  const x=document.getElementById("b3d"), y=document.getElementById("b2d"); if(x){x.className=on?"on":""; y.className=on?"":"on";}
-  if(on) start3d(id); else if(window.Rost3D) window.Rost3D.stop();
+  const hi=document.getElementById("exHint"); if(hi) hi.style.display=on?"block":"none";
+  ["skin","skel","2d"].forEach(k=>{const e=document.getElementById("bm_"+k); if(e) e.className=(S.view3d===k)?"on":"";});
+  if(on){ if(window.Rost3D) window.Rost3D.mode(S.view3d); start3d(id); } else if(window.Rost3D) window.Rost3D.stop();
 }
 function closeEx(){ cancelAnimationFrame(animRaf); if(window.Rost3D) window.Rost3D.stop(); const m=document.getElementById("exModal"); if(m) m.remove(); }
 
@@ -663,7 +667,7 @@ function vSet(){
   <div class="row" style="margin-top:8px"><button class="grow" onclick="exportData()">Скопировать данные</button><button class="grow" onclick="importData()">Вставить данные</button></div>
   <textarea id="bk" rows="4" style="margin-top:8px;display:none"></textarea>
   <button id="bkGo" class="pri block" style="margin-top:8px;display:none" onclick="doImport()">Восстановить из текста</button></div>
-  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.4</div>`;
+  <div class="muted" style="text-align:center;margin:10px 0 20px">Рост v1.5</div>`;
   $("#view").innerHTML=h;
 }
 function setPlan(k){ if(S.plan!==k){ S.plan=k; S.nextDay=0; save(); render(); } }

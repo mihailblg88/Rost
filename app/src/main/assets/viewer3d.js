@@ -143,11 +143,30 @@ function buildProps(pr,front){
 }
 
 let raf=0, cur=null;
+let skel=null;
+function buildSkel(){
+  const g=new T.Group(), M=R.M, mb=new T.MeshStandardMaterial({color:0xf2efe6,roughness:.55}), mj=new T.MeshStandardMaterial({color:0xc23b2e,roughness:.5});
+  const links=[]; const CH={};
+  A.bones.forEach(([nm,par])=>{ if(par>=0) (CH[A.bones[par][0]]=CH[A.bones[par][0]]||[]).push(nm); });
+  const thick=n=>/Spine|Hips/.test(n)?.035:/UpLeg|Leg$/.test(n)?.03:/Arm$|Neck/.test(n)?.024:/ForeArm/.test(n)?.02:.015;
+  A.bones.forEach(([nm])=>{ (CH[nm]||[]).forEach(c=>{ if(/Shoulder/.test(c)&&nm==="Spine2"){} const m=new T.Mesh(new T.CylinderGeometry(1,1,1,10),mb); m.userData={a:nm,b:c,r:thick(nm)}; g.add(m); links.push(m); }); });
+  const joints=[]; A.bones.forEach(([nm])=>{ if(/End|Toe_End/.test(nm)) return; const s=new T.Mesh(new T.SphereGeometry(/Head$/.test(nm)?0.0:/Hips|Spine/.test(nm)?.04:.032,14,10),mj); s.userData.b=nm; g.add(s); joints.push(s); });
+  const head=new T.Mesh(new T.SphereGeometry(.1,20,16),mb); head.scale.set(.85,1.05,1); g.add(head);
+  return {g,links,joints,head};
+}
+const va=new T.Vector3(), vb=new T.Vector3(), up=new T.Vector3(0,1,0);
+function updSkel(){
+  const M=R.M;
+  skel.links.forEach(m=>{ M.byName[m.userData.a].getWorldPosition(va); M.byName[m.userData.b].getWorldPosition(vb);
+    const d=vb.clone().sub(va), L=d.length(); m.position.copy(va).addScaledVector(d,.5); m.scale.set(m.userData.r,L,m.userData.r); m.quaternion.setFromUnitVectors(up,d.normalize()); });
+  skel.joints.forEach(s=>M.byName[s.userData.b].getWorldPosition(s.position));
+  M.byName.Head.getWorldPosition(va); M.byName.HeadTop_End.getWorldPosition(vb); skel.head.position.copy(va).lerp(vb,.45); skel.head.quaternion.setFromUnitVectors(up,vb.clone().sub(va).normalize());
+}
 const ONE_DB={goblet:1,row:1,ext:1};
 window.Rost3D={
   ok(){ try{ const c=document.createElement("canvas"); return !!(window.WebGLRenderingContext&&(c.getContext("webgl2")||c.getContext("webgl"))); }catch(e){ return false; } },
   show(host,pose,front,id){
-    init(host); R.curId=id;
+    init(host); R.curId=id; R.mode=window.ROST_MODE||"skin";
     const bar=buildProps(pose.pr,front);
     // смещения по высоте для крайних поз
     const ground=P=>{ applyPose(P,front); return bar!=null? bar-0.02-handY() : -lowestY(); };
@@ -171,11 +190,14 @@ window.Rost3D={
       const ty=cur.ty, c=R.camera;
       c.position.set(Math.sin(R.yaw)*Math.cos(R.pitch)*R.dist, ty+Math.sin(R.pitch)*R.dist, Math.cos(R.yaw)*Math.cos(R.pitch)*R.dist);
       c.lookAt(0,ty,0);
+      if(R.mode==="skel"){ if(!skel){ skel=buildSkel(); R.scene.add(skel.g);} skel.g.visible=true; R.M.mesh.material.visible=false; updSkel(); }
+      else { R.M.mesh.material.visible=true; if(skel) skel.g.visible=false; }
       R.renderer.render(R.scene,c);
       raf=requestAnimationFrame(frame);
     };
     raf=requestAnimationFrame(frame);
   },
-  stop(){ cur=null; cancelAnimationFrame(raf); }
+  stop(){ cur=null; cancelAnimationFrame(raf); },
+  mode(m){ if(R) R.mode=m; }
 };
 })();
